@@ -43,7 +43,18 @@ http.createServer(async (req, res) => {
   const file = hit || path.join(DIST, '404.html');
   try {
     const body = await fs.readFile(file);
-    res.writeHead(hit ? 200 : 404, { 'content-type': TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream', 'cache-control': 'no-cache' });
+    const headers = { 'content-type': TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream', 'cache-control': 'no-cache', 'accept-ranges': 'bytes' };
+    // byte ranges, as production hosts serve them: browsers stream <video> in ranges and stall without them
+    const range = hit && /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+    if (range && (range[1] || range[2])) {
+      const size = body.length;
+      let start = range[1] ? +range[1] : Math.max(0, size - +range[2]);
+      const end = range[1] && range[2] ? Math.min(+range[2], size - 1) : size - 1;
+      if (start >= size || start > end) { res.writeHead(416, { 'content-range': `bytes */${size}` }); return res.end(); }
+      res.writeHead(206, { ...headers, 'content-range': `bytes ${start}-${end}/${size}`, 'content-length': end - start + 1 });
+      return res.end(body.subarray(start, end + 1));
+    }
+    res.writeHead(hit ? 200 : 404, headers);
     res.end(body);
   } catch {
     res.writeHead(404, { 'content-type': 'text/plain' }); res.end('Not found');

@@ -17,16 +17,33 @@
     if (sessionStorage.getItem('gp-intro-seen')) return;
     if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   } catch (e) { return; }
-  document.documentElement.classList.add('gp-pl-on');
+  document.documentElement.classList.add('gp-pl-on', 'gp-pl-logo', 'gp-pl-cover');
+  // fetch the whole clip first, in one high-priority request: played from memory it can't stall
+  // behind the page's own images and fonts
+  if (window.fetch && window.URL && URL.createObjectURL) {
+    window.__gpIntro = fetch('/assets/glocal/preloader.mp4', { priority: 'high' })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.blob(); });
+    window.__gpIntro.catch(function () {});
+  }
 })();
 </script>
 <style>
+/* The wrapper is deliberately not a stacking context: the video blends (screen) straight onto
+   the page once the black backdrop fades, so the logo can fly to the header without a box. */
 #gp-preloader{display:none}
 .gp-pl-on,.gp-pl-on body{overflow:hidden!important}
-.gp-pl-on #gp-preloader{display:flex;position:fixed;inset:0;z-index:2147483646;align-items:center;justify-content:center;background:hsl(0 0% 3.1%);opacity:1;transition:opacity .7s ease,visibility 0s linear .7s}
-#gp-preloader.gp-pl-out{opacity:0;visibility:hidden;pointer-events:none}
-#gp-preloader video{width:100%;height:100%;object-fit:cover;display:block}
-#gp-preloader .gp-pl-skip{position:absolute;right:24px;bottom:24px;padding:10px 18px;border-radius:999px;border:1px solid rgba(222,196,165,.45);background:rgba(8,8,8,.55);color:#efe0cc;font:500 13px/1 system-ui,-apple-system,Segoe UI,sans-serif;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;opacity:0;animation:gp-pl-in .5s ease 1.2s forwards}
+.gp-pl-on #gp-preloader{display:block}
+#gp-preloader .gp-pl-bg,#gp-preloader video{position:fixed;inset:0;width:100%;height:100%;transition:opacity .7s ease}
+#gp-preloader .gp-pl-bg{z-index:2147483645;background:hsl(0 0% 3.1%)}
+#gp-preloader video{z-index:2147483646;display:block;object-fit:cover;mix-blend-mode:screen;transform-origin:0 0;pointer-events:none}
+#gp-preloader.gp-pl-out>*{opacity:0!important;pointer-events:none}
+#gp-preloader.gp-pl-drift>*{transition:none}
+#gp-preloader.gp-pl-drift .gp-pl-skip{opacity:0!important;pointer-events:none;transition:opacity .3s}
+html .hw-logo img{transition:opacity .5s ease,filter .4s}
+.gp-pl-logo .hw-logo img{opacity:0}
+/* while the intro fully covers the screen nothing behind it is painted, so the video gets the frames */
+.gp-pl-cover body>:not(#gp-preloader),html.gp-pl-cover::before,html.gp-pl-cover::after{visibility:hidden!important;animation-play-state:paused!important}
+#gp-preloader .gp-pl-skip{position:fixed;z-index:2147483647;right:24px;bottom:24px;padding:10px 18px;border-radius:999px;border:1px solid rgba(222,196,165,.45);background:rgba(8,8,8,.55);color:#efe0cc;font:500 13px/1 system-ui,-apple-system,Segoe UI,sans-serif;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;opacity:0;animation:gp-pl-in .5s ease 1.2s forwards}
 #gp-preloader .gp-pl-skip:hover,#gp-preloader .gp-pl-skip:focus-visible{background:rgba(222,196,165,.18);outline:none;border-color:#dec4a5}
 @keyframes gp-pl-in{to{opacity:1}}
 @media (max-aspect-ratio:1/1){#gp-preloader video{object-fit:contain}}
@@ -46,7 +63,8 @@
 </head>
 <body class="{{bodyClass}}">
 <div id="gp-preloader" role="dialog" aria-label="Glocal AI intro">
-<video muted playsinline preload="auto" aria-hidden="true" tabindex="-1" disablepictureinpicture poster="/assets/glocal/preloader-poster.jpg"><source src="/assets/glocal/preloader.mp4" type="video/mp4"></video>
+<div class="gp-pl-bg"></div>
+<video muted playsinline preload="none" aria-hidden="true" tabindex="-1" disablepictureinpicture poster="/assets/glocal/preloader-poster.jpg"></video>
 <button type="button" class="gp-pl-skip">Skip intro</button>
 </div>
 <script>
@@ -54,24 +72,84 @@
   var root = document.documentElement, el = document.getElementById('gp-preloader');
   if (!el) return;
   if (!root.classList.contains('gp-pl-on')) { el.parentNode.removeChild(el); return; }
-  var v = el.querySelector('video'), done = false, started = false;
+  var v = el.querySelector('video'), bg = el.querySelector('.gp-pl-bg'), done = false, started = false, blobUrl = '';
+  // where the logo sits in the video's last frame (1280 x 720 source pixels)
+  var VW = 1280, VH = 720, GLOBE_X = 300, GLOBE_Y = 358.5, GLOBE_D = 287, LOGO_X1 = 300, LOGO_X2 = 1062;
+  var covered = true;
+  // bring the page back under the (still opaque) backdrop, a moment before it is needed
+  function uncover() {
+    if (!covered) return; covered = false;
+    root.classList.remove('gp-pl-cover');
+    try { window.dispatchEvent(new Event('gp-intro-reveal')); } catch (e) {}   // page animations may start (lpo.js)
+  }
+  function markSeen() { uncover(); try { sessionStorage.setItem('gp-intro-seen', '1'); } catch (e) {} }
+  function cleanup() {
+    root.classList.remove('gp-pl-on', 'gp-pl-logo', 'gp-pl-cover');
+    if (v) { v.pause(); if (blobUrl) { v.removeAttribute('src'); URL.revokeObjectURL(blobUrl); } }
+    if (el.parentNode) el.parentNode.removeChild(el);
+  }
+  // plain fade: skip, errors, blocked autoplay, timeouts
   function finish() {
-    if (done) return; done = true;
-    try { sessionStorage.setItem('gp-intro-seen', '1'); } catch (e) {}
+    if (done) return; done = true; markSeen();
     el.classList.add('gp-pl-out');
-    root.classList.remove('gp-pl-on');
-    el.style.display = 'flex'; el.style.position = 'fixed'; el.style.inset = '0'; el.style.zIndex = '2147483646';
-    setTimeout(function () { if (v) v.pause(); if (el.parentNode) el.parentNode.removeChild(el); }, 800);
+    root.classList.remove('gp-pl-logo');
+    setTimeout(cleanup, 750);
+  }
+  // end of the video: the logo drifts up into the header logo's place, then hands over to it
+  function drift() {
+    if (done) return;
+    var img = document.querySelector('.hw-logo img'), r = img && img.getBoundingClientRect();
+    var W = v.clientWidth, H = v.clientHeight;
+    if (!r || !r.height || r.bottom < 0 || r.top > H || !W) return finish();
+    done = true; markSeen();
+    var cover = getComputedStyle(v).objectFit !== 'contain';
+    var s = cover ? Math.max(W / VW, H / VH) : Math.min(W / VW, H / VH);
+    var ox = (W - VW * s) / 2, oy = (H - VH * s) / 2;
+    var ax = ox + GLOBE_X * s, ay = oy + GLOBE_Y * s;                // globe anchor, element px
+    var tx = r.left, ty = r.top + r.height / 2;                       // header globe (wordmark starts with it)
+    var k = (r.height * 0.955) / (GLOBE_D * s);                       // globe outer diameter: 0.955 x logo height
+    var mx = ox + (LOGO_X1 + LOGO_X2) / 2 * s, my = ay;               // mask: hug the whole logo
+    var rx1 = (LOGO_X2 - LOGO_X1) / 2 * s + 60 * s, ry1 = GLOBE_D / 2 * s + 70 * s, big = Math.max(W, H) * 2;
+    var DUR = 1500, t0 = 0, handed = false;
+    var ease = function (u) { return u < .5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2; };
+    var clamp = function (u) { return u < 0 ? 0 : u > 1 ? 1 : u; };
+    el.classList.add('gp-pl-drift');
+    v.style.willChange = 'transform, opacity';
+    function frame(now) {
+      if (!t0) t0 = now;
+      var u = clamp((now - t0) / DUR), p = ease(u);
+      var sc = Math.pow(k, p);
+      var cx = ax + (tx - ax) * p, cy = ay + (ty - ay) * p;
+      v.style.transform = 'translate(' + (cx - sc * ax) + 'px,' + (cy - sc * ay) + 'px) scale(' + sc + ')';
+      var m = 1 - Math.pow(1 - clamp(u / .45), 3);
+      var mask = 'radial-gradient(' + (big + (rx1 - big) * m) + 'px ' + (big + (ry1 - big) * m) + 'px at ' + mx + 'px ' + my + 'px, hsl(0 0% 0%) 55%, hsla(0,0%,0%,0) 100%)';
+      v.style.webkitMaskImage = mask; v.style.maskImage = mask;
+      bg.style.opacity = String(1 - clamp(u / .5));
+      v.style.opacity = String(1 - clamp((u - .78) / .22));
+      if (!handed && u > .72) { handed = true; root.classList.remove('gp-pl-logo'); }
+      if (u < 1) requestAnimationFrame(frame); else cleanup();
+    }
+    requestAnimationFrame(frame);
   }
   el.querySelector('.gp-pl-skip').addEventListener('click', finish);
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') finish(); });
   v.muted = true;
   v.addEventListener('playing', function () { started = true; }, { once: true });
-  v.addEventListener('ended', finish);
+  v.addEventListener('ended', drift);
+  // start the drift just before the end, and don't let a stall in the last second hold it up
+  v.addEventListener('timeupdate', function () {
+    if (!v.duration) return;
+    if (v.currentTime >= v.duration - 1.1) uncover();
+    if (v.currentTime >= v.duration - .45) drift();
+  });
+  v.addEventListener('waiting', function () { if (v.currentTime > 4.5) drift(); });
   v.addEventListener('error', finish, true);
-  var p = v.play(); if (p && p.catch) p.catch(finish);      // autoplay blocked -> straight to the site
-  setTimeout(function () { if (!started) finish(); }, 4000); // slow network: don't hold the page hostage
-  setTimeout(finish, 12000);                                 // hard cap
+  function go() { var p = v.play(); if (p && p.catch) p.catch(finish); }   // autoplay blocked -> straight to the site
+  if (window.__gpIntro) {
+    window.__gpIntro.then(function (b) { if (done) return; blobUrl = URL.createObjectURL(b); v.src = blobUrl; go(); }, finish);
+  } else { v.preload = 'auto'; v.src = '/assets/glocal/preloader.mp4'; go(); }
+  setTimeout(function () { if (!started) finish(); }, 6000); // slow network: don't hold the page hostage
+  setTimeout(function () { if (!done) drift(); }, 10000);    // hard cap
 })();
 </script>
 {{announcement}}

@@ -804,7 +804,10 @@
 
     var running = false, raf = 0, visible = true;
     var loop = function (now) { frame(now); raf = requestAnimationFrame(loop); };
-    var start = function () { if (!running && visible && !doc.hidden) { running = true; raf = requestAnimationFrame(loop); } };
+    // held while the intro preloader covers the page (base.html), so the video gets the frames
+    var held = root.classList.contains('gp-pl-on');
+    var start = function () { if (!running && !held && visible && !doc.hidden) { running = true; raf = requestAnimationFrame(loop); } };
+    window.addEventListener('gp-intro-reveal', function () { held = false; start(); });
     var stop = function () { running = false; cancelAnimationFrame(raf); };
 
     size();
