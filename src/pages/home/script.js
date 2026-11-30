@@ -522,6 +522,399 @@
   window.addEventListener('load', boot);
   if(window.jQuery){ jQuery(window).on('elementor/frontend/init', boot); }
 })();
+
+/* ---------- pinned sections: shared helper ----------
+   An ancestor with overflow:hidden is a scroll container and stops position:sticky. While any
+   pinned section is active, such ancestors are switched to overflow:clip (same clipping, not a
+   scroll container), and put back once the last section using them lets go. */
+window.hwhPinFree = window.hwhPinFree || (function(){
+  var held = [];   // { el, prev, users }
+  return function(sec, on){
+    var html = document.documentElement, body = document.body;
+    for(var e = sec.parentElement; e && e !== body && e !== html; e = e.parentElement){
+      var h = null;
+      for(var k = 0; k < held.length; k++) if(held[k].el === e) h = held[k];
+      if(on){
+        if(h){ if(h.users.indexOf(sec) < 0) h.users.push(sec); continue; }
+        var s = getComputedStyle(e);
+        if(/hidden|auto|scroll/.test(s.overflowX + s.overflowY)){
+          held.push({ el: e, prev: e.style.overflow, users: [sec] });
+          e.style.overflow = 'clip';
+        }
+      } else if(h){
+        h.users = h.users.filter(function(u){ return u !== sec; });
+        if(!h.users.length){ e.style.overflow = h.prev; held.splice(held.indexOf(h), 1); }
+      }
+    }
+  };
+})();
+
+/* ---------- Awards: scroll-driven card deck (styles: "Awards: scroll-driven card deck") ----------
+   While the section is pinned, scrolling moves a virtual index 0..N-1; each card sits at
+   d = index - position: d = 0 is centred and upright, d > 0 waits to the right tilted clockwise,
+   d < 0 leaves to the left tilted the other way. Each step dwells a little on its card. */
+(function(){
+  var sec = document.querySelector('.hwh-leader');
+  var deck = sec && sec.querySelector('.hwh-awards');
+  if(!deck || !window.requestAnimationFrame) return;
+  var cards = Array.prototype.slice.call(deck.querySelectorAll('.hwh-award'));
+  var N = cards.length;
+  if(N < 2) return;
+  var mq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  var html = document.documentElement, body = document.body;
+  var on = false, cur = 0, target = 0, raf = 0, active = -1, vw = 0, vh = 0, cardW = 0, dots = null;
+
+  function scroller(){
+    var ho = getComputedStyle(html).overflowY, bo = getComputedStyle(body).overflowY;
+    return (ho === 'hidden' || ho === 'clip') && (bo === 'auto' || bo === 'scroll') ? body : null;
+  }
+  function wanted(){ return !(mq && mq.matches) && window.innerHeight >= 600 && window.innerWidth >= 340; }
+  function smooth(f){ f = Math.min(1, Math.max(0, (f - 0.18) / 0.64)); return f * f * (3 - 2 * f); }
+
+  function measure(){
+    vw = html.clientWidth; vh = window.innerHeight;
+    cardW = Math.round(Math.min(420, vw * 0.82));
+    sec.style.setProperty('--deck-card-w', cardW + 'px');
+    sec.style.setProperty('--deck-card-h', 'auto');
+    var h = 0;
+    cards.forEach(function(c){ c.style.minHeight = '0'; h = Math.max(h, c.offsetHeight); c.style.minHeight = ''; });
+    sec.style.setProperty('--deck-card-h', h + 'px');
+    // track: one screen to pin, plus ~70% of a screen of scrolling per card change
+    sec.style.setProperty('--deck-h', Math.round(vh + (N - 1) * vh * 0.7 + vh * 0.35) + 'px');
+  }
+
+  function readTarget(){
+    var r = sec.getBoundingClientRect(), span = r.height - vh;
+    var raw = span > 0 ? Math.min(1, Math.max(0, -r.top / span)) * (N - 1) : 0;
+    var seg = Math.min(N - 2, Math.floor(raw));
+    target = seg + smooth(raw - seg);
+  }
+
+  function paint(){
+    var step = Math.max(cardW * 1.04, vw * 0.44);
+    var drop = Math.min(70, vh * 0.07);
+    for(var i = 0; i < N; i++){
+      var d = i - cur, a = Math.abs(d), c = cards[i].style;
+      var x = d * step + (a > 1 ? (d > 0 ? 1 : -1) * (a - 1) * vw * 0.25 : 0);
+      c.setProperty('--dx', x.toFixed(1) + 'px');
+      c.setProperty('--dy', (Math.min(a, 2) * drop).toFixed(1) + 'px');
+      c.setProperty('--dr', (Math.max(-40, Math.min(40, d * 22))).toFixed(2) + 'deg');
+      c.setProperty('--ds', (1 - Math.min(a, 2) * 0.08).toFixed(3));
+      c.setProperty('--do', (a <= 1 ? 1 - a * 0.3 : Math.max(0, 0.7 - (a - 1) * 0.9)).toFixed(3));
+      c.zIndex = String(100 - Math.round(a * 10));
+      cards[i].classList.toggle('hwh-deck-far', a > 1.85);
+    }
+    var now = Math.round(cur);
+    if(now !== active){
+      active = now;
+      cards.forEach(function(c, i){
+        c.classList.toggle('hwh-deck-cur', i === now);
+        if(dots) dots.children[i].setAttribute('aria-current', i === now ? 'true' : 'false');
+      });
+    }
+  }
+
+  function tick(){
+    raf = 0;
+    cur += (target - cur) * 0.14;
+    if(Math.abs(target - cur) < 0.0008) cur = target;
+    paint();
+    if(cur !== target) raf = requestAnimationFrame(tick);
+  }
+  function onScroll(){ if(!on) return; readTarget(); if(!raf) raf = requestAnimationFrame(tick); }
+
+  // scroll the page so card i is the centred one
+  function goTo(i){
+    var r = sec.getBoundingClientRect(), span = r.height - vh;
+    var y = -r.top, want = (i + (i < N - 1 ? 0.5 : 0)) / (N - 1) * span;   // middle of that card's dwell
+    if(i === 0) want = 0;
+    var el = scroller(), by = want - y;
+    if(Math.abs(by) < 2) return;
+    (el ? el : window).scrollBy({ top: by, behavior: mq && mq.matches ? 'auto' : 'smooth' });
+  }
+
+  function enable(){
+    on = true;
+    window.hwhPinFree(sec, true);
+    sec.classList.add('hwh-deck-on');
+    if(!dots){
+      dots = document.createElement('div');
+      dots.className = 'hwh-deck-dots';
+      cards.forEach(function(c, i){
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.setAttribute('aria-label', 'Show award ' + (i + 1) + ' of ' + N);
+        b.addEventListener('click', function(){ goTo(i); });
+        dots.appendChild(b);
+      });
+    }
+    deck.parentNode.insertBefore(dots, deck.nextSibling);
+    measure(); readTarget(); cur = target; active = -1; paint();
+  }
+  function disable(){
+    on = false;
+    sec.classList.remove('hwh-deck-on');
+    window.hwhPinFree(sec, false);
+    if(dots && dots.parentNode) dots.parentNode.removeChild(dots);
+    ['--deck-h', '--deck-card-w', '--deck-card-h'].forEach(function(p){ sec.style.removeProperty(p); });
+    cards.forEach(function(c){
+      ['--dx', '--dy', '--dr', '--ds', '--do'].forEach(function(p){ c.style.removeProperty(p); });
+      c.style.zIndex = '';
+      c.classList.remove('hwh-deck-cur', 'hwh-deck-far');
+    });
+  }
+  function sync(){
+    var w = wanted();
+    if(w && !on) enable(); else if(!w && on) disable();
+    else if(on){ measure(); onScroll(); }
+  }
+
+  // keyboard users: tabbing onto a card brings it to the centre
+  deck.addEventListener('focusin', function(e){
+    if(!on) return;
+    var i = cards.indexOf(e.target.closest ? e.target.closest('.hwh-award') : null);
+    if(i >= 0 && i !== active) goTo(i);
+  });
+
+  document.addEventListener('scroll', onScroll, { passive: true, capture: true });
+  var rt = 0;
+  window.addEventListener('resize', function(){ clearTimeout(rt); rt = setTimeout(sync, 150); });
+  if(mq && mq.addEventListener) mq.addEventListener('change', sync);
+  // logos and web fonts change the card height once they arrive
+  window.addEventListener('load', function(){ if(on){ measure(); onScroll(); } });
+  if(document.fonts && document.fonts.ready) document.fonts.ready.then(function(){ if(on){ measure(); onScroll(); } });
+  sync();
+})();
+
+/* ---------- Resources: stacked feature panels ----------
+   Feeds each .hwh-feat-card two numbers that style.css turns into motion:
+   --p  0..1  how far the panel has come in (rises, un-tilts, art wipes open)
+   --c  0..n  how many later panels have landed on it (sinks back, darkens)
+   Positions are computed from layout (offsetHeight + gap), never from the transformed box,
+   so the motion cannot feed back into its own measurement. Reduced motion: nothing runs. */
+(function(){
+  var wrap = document.querySelector('.hwh-res .hwh-feat');
+  if(!wrap) return;
+  var cards = Array.prototype.slice.call(wrap.querySelectorAll('.hwh-feat-card'));
+  if(!cards.length) return;
+  var mq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  var on = false, queued = false, nat = [], tops = [], sticky = false, shown = [];
+
+  function clamp(v){ return v < 0 ? 0 : v > 1 ? 1 : v; }
+  function ease(t){ return 1 - Math.pow(1 - t, 3); }
+
+  function measure(){
+    var cs = getComputedStyle(wrap);
+    var gap = parseFloat(cs.rowGap || cs.gap) || 0;
+    var acc = 0;
+    sticky = getComputedStyle(cards[0]).position === 'sticky';
+    cards.forEach(function(c, i){
+      nat[i] = acc;
+      acc += c.offsetHeight + gap;
+      tops[i] = sticky ? (parseFloat(getComputedStyle(c).top) || 0) : null;
+    });
+  }
+
+  function update(){
+    queued = false;
+    if(!on) return;
+    var vh = window.innerHeight || document.documentElement.clientHeight;
+    var base = wrap.getBoundingClientRect().top;
+    var ps = cards.map(function(c, i){
+      var top = base + nat[i];
+      var end = sticky ? tops[i] : vh * 0.58;
+      var raw = (vh - top) / Math.max(1, vh - end);
+      return ease(clamp(raw));
+    });
+    cards.forEach(function(c, i){
+      var cover = 0;
+      if(sticky) for(var j = i + 1; j < ps.length; j++) cover += ps[j];
+      c.style.setProperty('--p', ps[i].toFixed(4));
+      c.style.setProperty('--c', cover.toFixed(4));
+      // hysteresis so the copy does not flicker at the threshold
+      if(!shown[i] && ps[i] > 0.55){ shown[i] = true; c.classList.add('is-on'); }
+      else if(shown[i] && ps[i] < 0.15){ shown[i] = false; c.classList.remove('is-on'); }
+    });
+  }
+  function onScroll(){ if(on && !queued){ queued = true; requestAnimationFrame(update); } }
+
+  function enable(){
+    on = true;
+    wrap.classList.add('hwh-feat-js');
+    measure(); update();
+  }
+  function disable(){
+    on = false;
+    wrap.classList.remove('hwh-feat-js');
+    cards.forEach(function(c, i){ c.style.removeProperty('--p'); c.style.removeProperty('--c'); c.classList.remove('is-on'); shown[i] = false; });
+  }
+  function sync(){
+    var want = !(mq && mq.matches);
+    if(want && !on) enable(); else if(!want && on) disable();
+    else if(on){ measure(); update(); }
+  }
+
+  document.addEventListener('scroll', onScroll, { passive: true, capture: true });
+  var rt = 0;
+  window.addEventListener('resize', function(){ clearTimeout(rt); rt = setTimeout(sync, 120); });
+  if(mq && mq.addEventListener) mq.addEventListener('change', sync);
+  window.addEventListener('load', function(){ if(on){ measure(); update(); } });
+  if(document.fonts && document.fonts.ready) document.fonts.ready.then(function(){ if(on){ measure(); update(); } });
+  // animated art loops only while it is on screen
+  var arts = wrap.querySelectorAll('.hwh-nl');
+  if(arts.length && 'IntersectionObserver' in window){
+    var aio = new IntersectionObserver(function(es){
+      es.forEach(function(e){ e.target.classList.toggle('nl-idle', !e.isIntersecting); });
+    }, { rootMargin: '80px' });
+    Array.prototype.forEach.call(arts, function(a){ aio.observe(a); });
+  }
+  sync();
+})();
+
+
+
+/* ---------- Testimonials: tilted wall of drifting columns (styles: "Testimonials: tilted card wall") ----------
+   The heading sits on the left; on the right the testimonial cards are dealt into columns on a
+   tilted plane. The columns drift endlessly, neighbours in opposite directions; page scrolling
+   pushes them faster, and hovering the wall eases them to a stop so a card can be read.
+   Each column holds its own cards followed by aria-hidden, inert copies, which make the loop
+   seamless. Without the class (reduced motion, no JS) the original masonry stays. */
+(function(){
+  var sec = document.querySelector('.hwh-testi');
+  var mas = sec && sec.querySelector('.hwh-masonry');
+  if(!mas || !window.requestAnimationFrame) return;
+  var cards = Array.prototype.slice.call(mas.querySelectorAll(':scope > .hwh-mcard'));
+  if(cards.length < 3) return;
+  var mq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  var html = document.documentElement;
+  var on = false, wall = null, cols = [], raf = 0, last = 0, visible = false, hover = 0, hoverT = 0;
+  var lastY = null, boost = 0, nCols = 0;
+
+  function wanted(){ return !(mq && mq.matches); }
+  function colCount(){ var w = html.clientWidth; return w < 560 ? 2 : 3; }
+  function scrollY(){ return window.scrollY || document.body.scrollTop || 0; }
+
+  function cloneOf(card){
+    var c = card.cloneNode(true);
+    c.setAttribute('aria-hidden', 'true');
+    c.setAttribute('inert', '');
+    c.classList.add('hwh-wall-copy');
+    c.removeAttribute('id');
+    c.querySelectorAll('[id]').forEach(function(n){ n.removeAttribute('id'); });
+    c.querySelectorAll('a,button,[tabindex]').forEach(function(n){ n.setAttribute('tabindex', '-1'); });
+    // counters animate the original only: the copy shows the final value
+    c.querySelectorAll('[data-count]').forEach(function(n){ n.textContent = n.getAttribute('data-count'); n.removeAttribute('data-count'); });
+    c.querySelectorAll('.gp-wait').forEach(function(n){ n.classList.remove('gp-wait'); });
+    return c;
+  }
+
+  function build(){
+    nCols = colCount();
+    wall = document.createElement('div');
+    wall.className = 'hwh-wall';
+    var plane = document.createElement('div');
+    plane.className = 'hwh-wall-plane';
+    wall.appendChild(plane);
+    cols = [];
+    for(var k = 0; k < nCols; k++){
+      var col = document.createElement('div');
+      col.className = 'hwh-wall-col';
+      var track = document.createElement('div');
+      track.className = 'hwh-wall-track';
+      col.appendChild(track);
+      plane.appendChild(col);
+      // alternate directions; middle column a touch slower, like the reference
+      cols.push({ track: track, own: [], copies: [], set: 0, y: 0, dir: k % 2 ? 1 : -1, speed: [26, 20, 30][k % 3] });
+    }
+    cards.forEach(function(c, i){ var col = cols[i % nCols]; col.own.push(c); col.track.appendChild(c); });
+    mas.parentNode.insertBefore(wall, mas);
+    mas.hidden = true;
+  }
+
+  // enough copies that a column never shows its end; returns false if not laid out yet
+  function measure(){
+    var wallH = wall.clientHeight * 1.5;   // the tilted plane is taller than the window onto it
+    var ok = true;
+    cols.forEach(function(col){
+      col.copies.forEach(function(c){ c.remove(); });
+      col.copies = [];
+      var first = cloneOf(col.own[0]);
+      col.track.appendChild(first);
+      // one set = from the first own card to where its first copy begins (gaps included)
+      var set = first.offsetTop - col.own[0].offsetTop;
+      first.remove();
+      if(!set){ ok = false; col.set = 0; return; }
+      col.set = set;
+      var reps = Math.max(1, Math.ceil(wallH / col.set) + 1);
+      for(var r = 0; r < reps; r++) col.own.forEach(function(c){ var cp = cloneOf(c); col.copies.push(cp); col.track.appendChild(cp); });
+      col.y = col.dir < 0 ? 0 : -col.set;   // downward columns start one set up, so they never run dry
+    });
+    return ok;
+  }
+
+  function frame(now){
+    raf = 0;
+    var dt = last ? Math.min(0.05, (now - last) / 1000) : 0;
+    last = now;
+    hover += (hoverT - hover) * 0.08;
+    boost *= 0.9;
+    var y = scrollY();
+    if(lastY !== null) boost += Math.max(-1200, Math.min(1200, (y - lastY) * 0.9));
+    lastY = y;
+    cols.forEach(function(col){
+      if(!col.set) return;
+      var v = (col.speed * (1 - hover) + Math.abs(boost) * 0.12) * col.dir;
+      col.y += v * dt;
+      while(col.y <= -col.set * 2) col.y += col.set;
+      while(col.y > 0) col.y -= col.set;
+      col.track.style.translate = '0 ' + col.y.toFixed(2) + 'px';
+    });
+    if(on && visible && !document.hidden) raf = requestAnimationFrame(frame);
+  }
+  function start(){ if(!raf && on && visible && !document.hidden){ last = 0; lastY = null; raf = requestAnimationFrame(frame); } }
+
+  function enable(){
+    on = true;
+    sec.classList.add('hwh-wall-on');
+    build();
+    if(!measure()) requestAnimationFrame(function(){ if(on) measure(); });
+    start();
+  }
+  function disable(){
+    on = false;
+    if(raf){ cancelAnimationFrame(raf); raf = 0; }
+    cards.forEach(function(c){ mas.appendChild(c); });   // original order
+    if(wall) wall.remove();
+    wall = null; cols = [];
+    mas.hidden = false;
+    sec.classList.remove('hwh-wall-on');
+  }
+  function sync(){
+    var w = wanted();
+    if(w && !on) enable();
+    else if(!w && on) disable();
+    else if(on && colCount() !== nCols){ disable(); enable(); }
+    else if(on) measure();
+  }
+
+  sec.addEventListener('pointerover', function(e){ if(on && e.pointerType === 'mouse' && e.target.closest && e.target.closest('.hwh-wall')) hoverT = 1; });
+  sec.addEventListener('pointerout', function(e){ if(on && (!e.relatedTarget || !e.relatedTarget.closest || !e.relatedTarget.closest('.hwh-wall'))) hoverT = 0; });
+  // keyboard focus on a card holds the wall still too
+  sec.addEventListener('focusin', function(){ if(on) hoverT = 1; });
+  sec.addEventListener('focusout', function(){ if(on) hoverT = 0; });
+
+  if('IntersectionObserver' in window){
+    new IntersectionObserver(function(es){ visible = es[0].isIntersecting; if(visible) start(); }, { rootMargin: '100px' }).observe(sec);
+  } else visible = true;
+  document.addEventListener('visibilitychange', start);
+  var rt = 0;
+  window.addEventListener('resize', function(){ clearTimeout(rt); rt = setTimeout(sync, 200); });
+  if(mq && mq.addEventListener) mq.addEventListener('change', sync);
+  window.addEventListener('load', function(){ if(on) measure(); });
+  if(document.fonts && document.fonts.ready) document.fonts.ready.then(function(){ if(on) measure(); });
+  sync();
+})();
+
 ;
 window._googlesitekit = window._googlesitekit || {};
 window._googlesitekit.contentEvents = {"postID":15878,"isReadableSinglePost":false,"hasVimeoEmbed":false,"wordCount":0,"estimatedReadTimeSeconds":0,"isLastPageOfMultiPagePost":false,"readTimeThresholdPercent":85,"minimumReadTimeSeconds":5};

@@ -92,9 +92,10 @@
 /* brand video is the hero background, shown essentially undimmed */
 .hwh.hwh.hwh .hwh-hero-vid{position:absolute; inset:0; width:100%; height:100%; object-fit:cover; opacity:1; pointer-events:none;}
 .hwh.hwh.hwh .hwh-hero-mesh.has-video .hwh-hero-mesh-in{opacity:.26;}
-.hwh.hwh.hwh .hwh-hero-mesh-in{position:absolute; inset:-20%; animation:hwh-hue 38s ease-in-out infinite;}
-@keyframes hwh-hue{0%,100%{filter:hue-rotate(-12deg) saturate(1);}50%{filter:hue-rotate(16deg) saturate(1.22);}}
-.hwh.hwh.hwh .hwh-blob{position:absolute; border-radius:50%; filter:blur(90px); mix-blend-mode:screen; will-change:transform;}
+/* perf: no animated filter on this layer (it re-blurred every blob each frame); the blobs are
+   soft radial gradients, so no blur filter is needed either and they move on the compositor */
+.hwh.hwh.hwh .hwh-hero-mesh-in{position:absolute; inset:-20%;}
+.hwh.hwh.hwh .hwh-blob{position:absolute; border-radius:50%; mix-blend-mode:screen; will-change:transform;}
 .hwh.hwh.hwh .hwh-blob--a{width:64%; height:84%; left:-10%; top:-18%; background:radial-gradient(circle, rgba(16,117,139,.95), rgba(16,117,139,0) 66%); animation:hwh-b1 27s ease-in-out infinite alternate;}
 .hwh.hwh.hwh .hwh-blob--b{width:58%; height:74%; right:-12%; top:-4%; background:radial-gradient(circle, rgba(58,189,188,.8), rgba(58,189,188,0) 66%); animation:hwh-b2 33s ease-in-out infinite alternate;}
 .hwh.hwh.hwh .hwh-blob--c{width:76%; height:70%; left:12%; bottom:-26%; background:radial-gradient(circle, rgba(113,199,210,.62), rgba(113,199,210,0) 66%); animation:hwh-b3 41s ease-in-out infinite alternate;}
@@ -473,26 +474,133 @@
 
 /* ---------- RESOURCES ---------- */
 .hwh.hwh.hwh .hwh-res{padding:96px 0; background:var(--sec-base);}
-.hwh.hwh.hwh .hwh-feat{display:grid; grid-template-columns:repeat(3,1fr); gap:16px; margin-top:18px;}
-.hwh.hwh.hwh .hwh-feat-card{display:flex; flex-direction:column; border:1px solid var(--line); border-radius:10px; overflow:hidden; background:var(--soft); transition:border-color .4s var(--ease), transform .5s var(--ease), box-shadow .5s var(--ease);}
-.hwh.hwh.hwh .hwh-feat-card:hover{border-color:rgba(58,189,188,.4); transform:translateY(-5px); box-shadow:0 26px 50px -30px rgba(0,0,0,.7);}
-.hwh.hwh.hwh .hwh-feat-media{position:relative; display:block; aspect-ratio:16/9; overflow:hidden; background:linear-gradient(140deg, var(--soft2), var(--soft));}
-.hwh.hwh.hwh .hwh-feat-media img{position:relative; z-index:1; width:100%; height:100%; object-fit:cover; opacity:.9; transition:transform .6s var(--ease), opacity .4s var(--ease);}
-.hwh.hwh.hwh .hwh-feat-card:hover .hwh-feat-media img{transform:scale(1.05); opacity:1;}
-.hwh.hwh.hwh .hwh-feat-media::after{content:""; position:absolute; inset:0; z-index:2; background:linear-gradient(180deg, transparent 45%, rgba(10,16,24,.5)); pointer-events:none;}
-.hwh.hwh.hwh .hwh-feat-fallback{position:absolute; inset:0; z-index:0; display:flex; align-items:center; justify-content:center; color:rgba(58,189,188,.5); font-size:54px;}
-.hwh.hwh.hwh .hwh-feat-noimg::after{display:none;}
-.hwh.hwh.hwh .hwh-feat-body{display:flex; flex-direction:column; flex:1; padding:24px 24px 22px;}
-.hwh.hwh.hwh .hwh-feat-kind{font-family:var(--fd); font-size:.75rem; font-weight:600; letter-spacing:.18em; text-transform:uppercase; color:var(--label);}
-.hwh.hwh.hwh .hwh-feat-title{font-weight:800; letter-spacing:-0.025em; line-height:1.12; font-size:clamp(1.2rem,1.7vw,1.42rem); color:var(--wht); margin-top:10px; text-wrap:balance; max-width:22ch;}
-.hwh.hwh.hwh .hwh-feat-desc{font-size:.94rem; color:var(--g3); margin-top:8px; line-height:1.5; text-wrap:pretty; max-width:34ch; flex:1;}
-.hwh.hwh.hwh .hwh-feat-go{display:inline-flex; align-items:center; gap:8px; margin-top:18px; font-family:var(--fd); font-size:.8rem; font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:var(--teal); transition:gap .3s var(--ease), color .3s var(--ease);}
+/* ---------- Resources: rectangular feature panels, stacked on scroll ----------
+   Each panel is a wide rectangle (copy left, art right, a big ghost numeral behind the copy).
+   On wide, tall-enough screens they are sticky: each one slides up and lands over the last,
+   while the panels behind sink back (smaller, dimmer). script.js feeds two numbers per card:
+   --p (0..1 entrance) and --c (how deep it is buried). Both default to "settled", so without
+   JS or with reduced motion the panels simply sit there. Motion uses the individual
+   translate / scale / rotate properties so it never fights the skin's hover tilt (transform). */
+.hwh.hwh.hwh .hwh-feat{--feat-top:112px; --feat-h:min(460px, calc(100vh - var(--feat-top) - 90px)); display:flex; flex-direction:column; gap:clamp(70px, 16vh, 170px); margin-top:30px; perspective:1600px;}
+.hwh.hwh.hwh .hwh-feat-card{
+  --p:1; --c:0;
+  position:relative; display:grid; grid-template-columns:minmax(0,1.05fr) minmax(0,1fr); min-height:var(--feat-h);
+  border:1px solid var(--line); border-radius:28px; overflow:hidden; isolation:isolate;
+  background:radial-gradient(120% 140% at 0% 100%, rgba(16,117,139,.16), transparent 55%), linear-gradient(115deg, #070b12 0%, var(--soft) 58%, var(--soft2) 100%);
+  box-shadow:0 40px 80px -46px rgba(0,0,0,.85);
+  translate:0 calc((1 - var(--p)) * 160px);
+  scale:calc((.82 + .18 * var(--p)) * (1 - .055 * var(--c)));
+  rotate:x calc((1 - var(--p)) * 18deg);
+  opacity:calc(.1 + .9 * var(--p));
+  transform-origin:50% 0%;
+  transition:border-color .4s var(--ease), box-shadow .5s var(--ease);
+}
+.hwh.hwh.hwh .hwh-feat-card:hover{border-color:rgba(58,189,188,.45); box-shadow:0 46px 90px -44px rgba(0,0,0,.9), 0 0 0 1px rgba(58,189,188,.12);}
+/* the buried panel darkens as the next one lands on it */
+.hwh.hwh.hwh .hwh-feat-shade{position:absolute; inset:0; z-index:5; pointer-events:none; background:#03060b; opacity:calc(min(var(--c), 1.4) * .42);}
+
+.hwh.hwh.hwh .hwh-feat-num{position:absolute; left:-.06em; bottom:-.2em; z-index:0; font-family:var(--fd); font-weight:700; font-size:clamp(11rem, 24vw, 21rem); line-height:1; letter-spacing:-.06em; color:rgba(255,255,255,.045); -webkit-text-stroke:1px rgba(255,255,255,.07); pointer-events:none; user-select:none;
+  translate:calc((1 - var(--p)) * -70px) calc((1 - var(--p)) * 90px);}
+
+.hwh.hwh.hwh .hwh-feat-body{position:relative; z-index:2; display:flex; flex-direction:column; justify-content:center; padding:clamp(34px,4.6vw,76px) clamp(28px,3vw,48px) clamp(34px,4.6vw,76px) clamp(56px,7vw,124px);}
+.hwh.hwh.hwh .hwh-feat-kind{font-family:var(--fd); font-size:.78rem; font-weight:600; letter-spacing:.2em; text-transform:uppercase; color:var(--label);}
+.hwh.hwh.hwh .hwh-feat-title{font-weight:800; letter-spacing:-0.035em; line-height:1.04; font-size:clamp(2rem,3.6vw,3.3rem); color:var(--wht); margin-top:14px; text-wrap:balance; max-width:14ch;}
+.hwh.hwh.hwh .hwh-feat-desc{font-size:clamp(1rem,1.2vw,1.14rem); color:var(--g3); margin-top:clamp(18px,3vh,34px); line-height:1.6; text-wrap:pretty; max-width:36ch;}
+.hwh.hwh.hwh .hwh-feat-go{align-self:flex-start; display:inline-flex; align-items:center; gap:10px; margin-top:clamp(22px,3.4vh,38px); padding:12px 18px 12px 20px; border:1px solid rgba(58,189,188,.35); border-radius:999px; font-family:var(--fd); font-size:.8rem; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--teal); transition:gap .3s var(--ease), color .3s var(--ease), background .3s var(--ease), border-color .3s var(--ease);}
 .hwh.hwh.hwh .hwh-feat-go i{font-size:16px; transition:transform .3s var(--ease);}
-.hwh.hwh.hwh .hwh-feat-card:hover .hwh-feat-go{gap:12px; color:var(--teal-br);}
+.hwh.hwh.hwh .hwh-feat-card:hover .hwh-feat-go{gap:14px; color:var(--teal-br); background:rgba(58,189,188,.1); border-color:rgba(58,189,188,.6);}
 .hwh.hwh.hwh .hwh-feat-card:hover .hwh-feat-go i{transform:translate(2px,-2px);}
-.hwh.hwh.hwh .hwh-feat .hwh-feat-card:nth-child(1){transition-delay:.05s;}
-.hwh.hwh.hwh .hwh-feat .hwh-feat-card:nth-child(2){transition-delay:.13s;}
-.hwh.hwh.hwh .hwh-feat .hwh-feat-card:nth-child(3){transition-delay:.21s;}
+
+/* art: wipes open from the right edge and settles from a zoom as the panel arrives */
+.hwh.hwh.hwh .hwh-feat-media{position:relative; z-index:1; display:block; overflow:hidden; background:linear-gradient(140deg, var(--soft2), var(--soft));
+  clip-path:inset(0 0 0 calc((1 - var(--p)) * 100%));}
+.hwh.hwh.hwh .hwh-feat-media img{position:absolute; inset:0; z-index:1; width:100%; height:100%; object-fit:cover; opacity:.95; scale:calc(1 + (1 - var(--p)) * .35); transition:transform .8s var(--ease), opacity .4s var(--ease);}
+.hwh.hwh.hwh .hwh-feat-card:hover .hwh-feat-media img{transform:scale(1.05); opacity:1;}
+/* melt the art's left edge into the panel */
+.hwh.hwh.hwh .hwh-feat-media::after{content:""; position:absolute; inset:0; z-index:2; pointer-events:none; background:linear-gradient(90deg, rgba(7,11,18,.85) 0%, rgba(7,11,18,0) 30%), linear-gradient(180deg, transparent 60%, rgba(7,11,18,.4));}
+.hwh.hwh.hwh .hwh-feat-fallback{position:absolute; inset:0; z-index:0; display:flex; align-items:center; justify-content:center; color:rgba(58,189,188,.5); font-size:64px;}
+.hwh.hwh.hwh .hwh-feat-noimg::after{display:none;}
+
+/* copy staggers in once the panel is most of the way up (class set by script.js) */
+.hwh.hwh.hwh .hwh-feat.hwh-feat-js .hwh-feat-body > *{transition:opacity .7s var(--ease), translate .8s var(--ease), color .3s var(--ease), gap .3s var(--ease), background .3s var(--ease), border-color .3s var(--ease);}
+.hwh.hwh.hwh .hwh-feat.hwh-feat-js .hwh-feat-card:not(.is-on) .hwh-feat-body > *{opacity:0; translate:0 28px;}
+.hwh.hwh.hwh .hwh-feat-card.is-on .hwh-feat-body > :nth-child(2){transition-delay:.08s;}
+.hwh.hwh.hwh .hwh-feat-card.is-on .hwh-feat-body > :nth-child(3){transition-delay:.16s;}
+.hwh.hwh.hwh .hwh-feat-card.is-on .hwh-feat-body > :nth-child(4){transition-delay:.24s;}
+
+/* the skin's generic card / photo entrance would fight the scroll-driven one: this section owns its motion */
+.hwh.hwh.hwh .hwh-feat .hwh-feat-card.gp-in,.hwh.hwh.hwh .hwh-feat .hwh-feat-media img.gp-in{animation:none !important;}
+
+/* ---------- Resources: animated newsletter art (inline SVG, transform/opacity only) ----------
+   .gp-keep keeps its true colours when the skin's day mode inverts the page.
+   Loops pause while the panel is off screen (.nl-idle, set by script.js) and stop under reduced motion. */
+.hwh.hwh.hwh .hwh-feat-art{background:#06121f;}
+.hwh.hwh.hwh .hwh-feat-art::after{background:linear-gradient(90deg, rgba(7,11,18,.55) 0%, rgba(7,11,18,0) 18%);}
+.hwh.hwh.hwh .hwh-nl{position:absolute; inset:0; width:100%; height:100%; display:block; scale:calc(1 + (1 - var(--p)) * .35); transition:transform .8s var(--ease);}
+.hwh.hwh.hwh .hwh-feat-card:hover .hwh-nl{transform:scale(1.04);}
+.hwh.hwh.hwh .hwh-nl :is(.nl-orb,.nl-ring,.nl-type,.nl-bar,.nl-chip,.nl-ping,.nl-twinkle){transform-box:fill-box;}
+.hwh.hwh.hwh .hwh-nl.nl-idle *{animation-play-state:paused !important;}
+
+.hwh.hwh.hwh .hwh-nl .nl-orb{transform-origin:center; animation:nl-orb 9s ease-in-out infinite alternate;}
+.hwh.hwh.hwh .hwh-nl .nl-orb-b{animation-duration:12s; animation-direction:alternate-reverse;}
+.hwh.hwh.hwh .hwh-nl .nl-trail{animation:nl-dash 2.4s linear infinite;}
+.hwh.hwh.hwh .hwh-nl .nl-plane{offset-path:path("M40 430 C 180 310, 240 470, 400 330 S 640 150, 790 60"); offset-rotate:auto; animation:nl-fly 6s cubic-bezier(.45,.05,.4,1) infinite;}
+.hwh.hwh.hwh .hwh-nl .nl-ring{transform-origin:center; opacity:0; animation:nl-ring 4.2s ease-out infinite;}
+.hwh.hwh.hwh .hwh-nl .nl-ring-2{animation-delay:1.4s;}
+.hwh.hwh.hwh .hwh-nl .nl-ring-3{animation-delay:2.8s;}
+.hwh.hwh.hwh .hwh-nl .nl-env{animation:nl-bob 5s ease-in-out infinite;}
+.hwh.hwh.hwh .hwh-nl .nl-sheet{animation:nl-rise 7s var(--ease) infinite;}
+.hwh.hwh.hwh .hwh-nl .nl-type{transform-origin:left center; animation:nl-type 7s var(--ease) infinite;}
+.hwh.hwh.hwh .hwh-nl .nl-t2{animation-delay:.12s;} .hwh.hwh.hwh .hwh-nl .nl-t3{animation-delay:.24s;}
+.hwh.hwh.hwh .hwh-nl .nl-t4{animation-delay:.34s;} .hwh.hwh.hwh .hwh-nl .nl-t5{animation-delay:.44s;}
+.hwh.hwh.hwh .hwh-nl .nl-bar{transform-origin:center bottom; animation:nl-bar 7s var(--ease) infinite;}
+.hwh.hwh.hwh .hwh-nl .nl-b2{animation-delay:.08s;} .hwh.hwh.hwh .hwh-nl .nl-b3{animation-delay:.16s;}
+.hwh.hwh.hwh .hwh-nl .nl-b4{animation-delay:.24s;} .hwh.hwh.hwh .hwh-nl .nl-b5{animation-delay:.32s;}
+.hwh.hwh.hwh .hwh-nl .nl-line{stroke-dasharray:1; stroke-dashoffset:1; animation:nl-draw 7s var(--ease) infinite;}
+.hwh.hwh.hwh .hwh-nl .nl-chip{animation:nl-float 6s ease-in-out infinite;}
+.hwh.hwh.hwh .hwh-nl .nl-chip-a{animation-delay:-2s;}
+.hwh.hwh.hwh .hwh-nl .nl-chip-b{transform-origin:right center; animation:nl-notify 7s var(--ease) infinite;}
+.hwh.hwh.hwh .hwh-nl .nl-chip-c{animation-duration:7.5s; animation-delay:-4s;}
+.hwh.hwh.hwh .hwh-nl .nl-ping{transform-origin:center; animation:nl-ping 1.6s ease-out infinite;}
+.hwh.hwh.hwh .hwh-nl .nl-twinkle{--s:1; transform-origin:center; transform:scale(var(--s)); animation:nl-tw 3.2s ease-in-out infinite;}
+.hwh.hwh.hwh .hwh-nl .nl-tw1{animation-delay:-.6s;} .hwh.hwh.hwh .hwh-nl .nl-tw2{animation-delay:-1.4s;}
+.hwh.hwh.hwh .hwh-nl .nl-tw3{animation-delay:-2.1s;} .hwh.hwh.hwh .hwh-nl .nl-tw4{animation-delay:-.2s;}
+.hwh.hwh.hwh .hwh-nl .nl-tw5{animation-delay:-2.7s;}
+
+@keyframes nl-orb{from{transform:translate(-20px,-10px) scale(.92);} to{transform:translate(30px,20px) scale(1.08);}}
+@keyframes nl-dash{to{stroke-dashoffset:-28;}}
+@keyframes nl-fly{0%{offset-distance:0%; opacity:0;} 8%{opacity:1;} 88%{opacity:1;} 100%{offset-distance:100%; opacity:0;}}
+@keyframes nl-ring{0%{transform:scale(.35); opacity:.6;} 100%{transform:scale(1.9); opacity:0;}}
+@keyframes nl-bob{0%,100%{transform:translateY(0);} 50%{transform:translateY(-8px);}}
+/* the issue: tucked in the envelope, slides up, holds, sinks back */
+@keyframes nl-rise{0%{transform:translateY(130px);} 16%,82%{transform:translateY(0);} 96%,100%{transform:translateY(130px);}}
+@keyframes nl-type{0%,14%{transform:scaleX(0);} 28%,82%{transform:scaleX(1);} 92%,100%{transform:scaleX(0);}}
+@keyframes nl-bar{0%,22%{transform:scaleY(0);} 36%,82%{transform:scaleY(1);} 92%,100%{transform:scaleY(0);}}
+@keyframes nl-draw{0%,30%{stroke-dashoffset:1;} 46%,82%{stroke-dashoffset:0;} 92%,100%{stroke-dashoffset:1;}}
+@keyframes nl-float{0%,100%{transform:translateY(0);} 50%{transform:translateY(-10px);}}
+@keyframes nl-notify{0%,26%{transform:translateX(40px) scale(.85); opacity:0;} 36%{transform:translateX(-4px) scale(1.03); opacity:1;} 42%,84%{transform:none; opacity:1;} 94%,100%{transform:translateX(30px) scale(.9); opacity:0;}}
+@keyframes nl-ping{0%{transform:scale(1); opacity:1;} 100%{transform:scale(2.4); opacity:0;}}
+@keyframes nl-tw{0%,100%{transform:scale(calc(var(--s) * .55)) rotate(0deg); opacity:.35;} 50%{transform:scale(calc(var(--s) * 1.15)) rotate(45deg); opacity:1;}}
+
+/* reduced motion: a settled, complete frame */
+@media (prefers-reduced-motion:reduce){
+  .hwh.hwh.hwh .hwh-nl .nl-line{stroke-dashoffset:0;}
+  .hwh.hwh.hwh .hwh-nl .nl-plane{offset-distance:62%;}
+}
+
+/* the stack: only where a whole panel fits under the header */
+@media (min-width:861px) and (min-height:620px){
+  .hwh.hwh.hwh .hwh-feat-card{position:sticky; top:calc(var(--feat-top) + var(--i) * 24px); height:var(--feat-h);}
+}
+@media (max-width:860px){
+  .hwh.hwh.hwh .hwh-feat{gap:22px; perspective:1200px;}
+  .hwh.hwh.hwh .hwh-feat-card{grid-template-columns:1fr; min-height:0; border-radius:22px;}
+  .hwh.hwh.hwh .hwh-feat-media{order:-1; aspect-ratio:16/9; clip-path:inset(0 0 calc((1 - var(--p)) * 100%) 0);}
+  .hwh.hwh.hwh .hwh-feat-media::after{background:linear-gradient(180deg, transparent 55%, rgba(7,11,18,.8));}
+  .hwh.hwh.hwh .hwh-feat-body{padding:28px 26px 30px 26px;}
+  .hwh.hwh.hwh .hwh-feat-title{max-width:none;}
+  .hwh.hwh.hwh .hwh-feat-num{font-size:9rem; left:auto; right:.04em; bottom:-.18em;}
+}
 /* Directory. Grouped columns left one heading with a single link under it and
    another with four — the ragged edge read as broken. Flat grid instead: the
    label takes the first cell and the seven destinations fill the rest, so the
@@ -617,7 +725,7 @@
   .hwh.hwh.hwh{--wrap:1600px;}
   .hwh.hwh.hwh .hwh-hero-h1{font-size:clamp(6rem,8.4vw,11.5rem);}
   .hwh.hwh.hwh .hwh-hero-lede{font-size:1.45rem; max-width:58ch;}
-  .hwh.hwh.hwh .hwh-bento,.hwh.hwh.hwh .hwh-cgrid,.hwh.hwh.hwh .hwh-suite-grid,.hwh.hwh.hwh .hwh-eng-grid,.hwh.hwh.hwh .hwh-awards,.hwh.hwh.hwh .hwh-feat{gap:22px;}
+  .hwh.hwh.hwh .hwh-bento,.hwh.hwh.hwh .hwh-cgrid,.hwh.hwh.hwh .hwh-suite-grid,.hwh.hwh.hwh .hwh-eng-grid,.hwh.hwh.hwh .hwh-awards{gap:22px;}
   .hwh.hwh.hwh .hwh-tlogo{width:200px; height:200px;}
   .hwh.hwh.hwh .hwh-trust-track{gap:46px;}
 }
@@ -661,7 +769,6 @@
   .hwh.hwh.hwh .hwh-eng-name,.hwh.hwh.hwh .hwh-eng-desc{max-width:none;}
   .hwh.hwh.hwh .hwh-cgrid{grid-template-columns:repeat(2,1fr);}
   .hwh.hwh.hwh .hwh-cases-sub{text-align:left; white-space:normal;}
-  .hwh.hwh.hwh .hwh-feat{grid-template-columns:repeat(3,1fr);}
   .hwh.hwh.hwh .hwh-masonry{column-count:2;}
   .hwh.hwh.hwh .hwh-index-head{flex-wrap:wrap;}
 }
@@ -680,7 +787,6 @@
   .hwh.hwh.hwh .hwh-award-go{opacity:1; transform:none;}
   .hwh.hwh.hwh .hwh-suite-card{padding:28px 24px 26px;}
   .hwh.hwh.hwh .hwh-cgrid{grid-template-columns:1fr; gap:14px;}
-  .hwh.hwh.hwh .hwh-feat{grid-template-columns:1fr;}
   .hwh.hwh.hwh .hwh-dir{grid-template-columns:1fr; gap:0;}
   /* single file: every link is separated from the one above it */
   .hwh.hwh.hwh .hwh-dir-link:nth-child(-n+4),.hwh.hwh.hwh .hwh-dir-link:nth-child(-n+2){border-top:1px solid rgba(255,255,255,.06);}
@@ -742,3 +848,74 @@
   .hwh.hwh.hwh .hwh-progress{display:none !important;}
   .hwh.hwh.hwh .hwh-pos-media[data-parallax] img{scale:1 !important; transform:none !important;}
 }
+
+/* ---------- Awards: scroll-driven card deck ------------------------------------------------
+   script.js adds .hwh-deck-on to the section (motion allowed, viewport tall enough). The section
+   becomes a tall scroll track; its content pins to the viewport, and as the page scrolls the
+   cards arrive from the right one by one, tilted, settle in the centre, then tilt away to the
+   left. Without the class (reduced motion, no JS) the original grid stays as is.
+   Cards are moved with the individual translate / rotate / scale properties so they never
+   collide with the skin's hover tilt, which writes `transform`. */
+.hwh.hwh.hwh .hwh-leader.hwh-deck-on{padding:0; height:var(--deck-h, 400vh);}
+.hwh.hwh.hwh .hwh-leader.hwh-deck-on > .hwh-wrap{position:sticky; top:0; height:100vh; height:100svh; display:flex; flex-direction:column; justify-content:center; padding-top:84px; padding-bottom:24px; overflow:visible;}
+.hwh.hwh.hwh .hwh-deck-on .hwh-leader-top{margin-bottom:clamp(18px, 4vh, 44px);}
+.hwh.hwh.hwh .hwh-deck-on .hwh-awards{display:block; position:relative; height:var(--deck-card-h, 360px); perspective:1400px;}
+.hwh.hwh.hwh .hwh-deck-on .hwh-award{
+  position:absolute; top:0; left:50%; width:var(--deck-card-w, 380px); margin-left:calc(var(--deck-card-w, 380px) / -2);
+  min-height:var(--deck-card-h, 360px);
+  translate:var(--dx, 120vw) var(--dy, 0px); rotate:var(--dr, 0deg); scale:var(--ds, 1); opacity:var(--do, 0);
+  transform-origin:50% 85%; will-change:translate, rotate, scale, opacity; backface-visibility:hidden;
+  box-shadow:0 40px 80px -40px rgba(0,0,0,.75);
+  transition:border-color .45s var(--ease), background .45s var(--ease), transform .55s var(--ease), box-shadow .55s var(--ease);
+}
+.hwh.hwh.hwh .hwh-deck-on .hwh-award.hwh-deck-cur{border-color:rgba(58,189,188,.45);}
+.hwh.hwh.hwh .hwh-deck-on .hwh-award.hwh-deck-far{visibility:hidden;}
+.hwh.hwh.hwh .hwh-deck-on .hwh-award-title{font-size:1.4rem;}
+.hwh.hwh.hwh .hwh-deck-on .hwh-award-sweep{animation:none;}
+/* progress ticks under the deck */
+.hwh.hwh.hwh .hwh-deck-dots{display:flex; justify-content:center; gap:10px; margin-top:clamp(16px, 3vh, 30px);}
+.hwh.hwh.hwh .hwh-deck-dots button{width:26px; height:4px; padding:0; border:0; border-radius:4px; background:var(--line-str); cursor:pointer; transition:background .35s var(--ease), width .35s var(--ease);}
+.hwh.hwh.hwh .hwh-deck-dots button[aria-current="true"]{width:44px; background:var(--teal);}
+.hwh.hwh.hwh .hwh-deck-dots button:focus-visible{outline:2px solid var(--teal); outline-offset:3px;}
+@media print{ .hwh.hwh.hwh .hwh-leader.hwh-deck-on{height:auto;} .hwh-deck-dots{display:none !important;} }
+
+/* ---------- Testimonials: tilted card wall ---------------------------------------------------
+   script.js adds .hwh-wall-on: heading on the left, a tilted plane of drifting card columns on
+   the right (top and bottom fade out). The track moves with `translate`, so the cards' own
+   hover lift (`transform`) still works. */
+.hwh.hwh.hwh .hwh-testi.hwh-wall-on{padding:40px 0;}
+.hwh.hwh.hwh .hwh-wall-on > .hwh-wrap{display:grid; grid-template-columns:minmax(0, 5fr) minmax(0, 7fr); align-items:center; gap:clamp(24px, 4vw, 64px);}
+.hwh.hwh.hwh .hwh-wall-on .hwh-testi-head{flex-direction:column; align-items:flex-start; justify-content:center; margin:0; gap:28px;}
+.hwh.hwh.hwh .hwh-wall-on .hwh-testi-head .hwh-index-title{font-size:clamp(2.4rem, 4.6vw, 4.2rem); line-height:1.02;}
+.hwh.hwh.hwh .hwh-wall-on .hwh-testi-head .hwh-sec-titlewrap{align-items:flex-start;}
+.hwh.hwh.hwh .hwh-wall-on .hwh-testi-head .hwh-sec-ic{margin-top:.5em;}
+.hwh.hwh.hwh .hwh-wall{
+  position:relative; height:min(880px, 94vh); overflow:hidden; margin-right:calc((100vw - 100%) / -4);
+  /* fade out at the top, bottom and left edge (the two gradients are intersected) */
+  -webkit-mask-image:linear-gradient(180deg, transparent 0, #000 12%, #000 88%, transparent 100%), linear-gradient(90deg, transparent 0, #000 9%);
+          mask-image:linear-gradient(180deg, transparent 0, #000 12%, #000 88%, transparent 100%), linear-gradient(90deg, transparent 0, #000 9%);
+  -webkit-mask-composite:source-in; mask-composite:intersect;
+  perspective:1800px;
+}
+.hwh.hwh.hwh .hwh-wall-plane{
+  position:absolute; left:-4%; right:-8%; top:-25%; bottom:-25%;
+  display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:18px; align-items:start;
+  rotate:-8deg; transform:rotateY(-10deg) rotateX(4deg); transform-origin:50% 50%;
+}
+.hwh.hwh.hwh .hwh-wall-col{min-width:0;}
+.hwh.hwh.hwh .hwh-wall-track{display:flex; flex-direction:column; will-change:translate;}
+.hwh.hwh.hwh .hwh-wall .hwh-mcard{display:block; width:100%; margin:0 0 18px; box-shadow:0 30px 60px -36px rgba(0,0,0,.85);}
+.hwh.hwh.hwh .hwh-wall .hwh-mcard--feature .hwh-mquote-lead{font-size:clamp(1.3rem, 1.9vw, 1.7rem);}
+/* stagger the columns so their cards do not line up in rows */
+.hwh.hwh.hwh .hwh-wall-col:nth-child(2){margin-top:90px;}
+.hwh.hwh.hwh .hwh-wall-col:nth-child(3){margin-top:40px;}
+@media (max-width: 900px){
+  .hwh.hwh.hwh .hwh-wall-on > .hwh-wrap{grid-template-columns:1fr;}
+  .hwh.hwh.hwh .hwh-wall{height:min(720px, 86vh); margin-right:0;}
+}
+@media (max-width: 559px){
+  .hwh.hwh.hwh .hwh-wall-plane{grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px; left:4%; right:4%; rotate:-4deg; transform:none;}
+  .hwh.hwh.hwh .hwh-wall{-webkit-mask-image:linear-gradient(180deg, transparent 0, #000 10%, #000 90%, transparent 100%); mask-image:linear-gradient(180deg, transparent 0, #000 10%, #000 90%, transparent 100%);}
+  .hwh.hwh.hwh .hwh-wall .hwh-mcard{padding:18px 16px; margin-bottom:12px;}
+}
+@media print{ .hwh-wall{display:none !important;} .hwh-masonry[hidden]{display:block !important;} }

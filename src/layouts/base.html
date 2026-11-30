@@ -10,6 +10,27 @@
 <link rel="icon" href="/assets/wp-content/uploads/2021/04/favicon-hw-ai-150x150.png" sizes="32x32">
 <link rel="icon" href="/assets/wp-content/uploads/2021/04/favicon-hw-ai-300x300.png" sizes="192x192">
 <link rel="apple-touch-icon" href="/assets/wp-content/uploads/2021/04/favicon-hw-ai-300x300.png">
+<script>
+/* Intro preloader: once per browser session; skipped for reduced motion. */
+(function () {
+  try {
+    if (sessionStorage.getItem('gp-intro-seen')) return;
+    if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  } catch (e) { return; }
+  document.documentElement.classList.add('gp-pl-on');
+})();
+</script>
+<style>
+#gp-preloader{display:none}
+.gp-pl-on,.gp-pl-on body{overflow:hidden!important}
+.gp-pl-on #gp-preloader{display:flex;position:fixed;inset:0;z-index:2147483646;align-items:center;justify-content:center;background:hsl(0 0% 3.1%);opacity:1;transition:opacity .7s ease,visibility 0s linear .7s}
+#gp-preloader.gp-pl-out{opacity:0;visibility:hidden;pointer-events:none}
+#gp-preloader video{width:100%;height:100%;object-fit:cover;display:block}
+#gp-preloader .gp-pl-skip{position:absolute;right:24px;bottom:24px;padding:10px 18px;border-radius:999px;border:1px solid rgba(222,196,165,.45);background:rgba(8,8,8,.55);color:#efe0cc;font:500 13px/1 system-ui,-apple-system,Segoe UI,sans-serif;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;opacity:0;animation:gp-pl-in .5s ease 1.2s forwards}
+#gp-preloader .gp-pl-skip:hover,#gp-preloader .gp-pl-skip:focus-visible{background:rgba(222,196,165,.18);outline:none;border-color:#dec4a5}
+@keyframes gp-pl-in{to{opacity:1}}
+@media (max-aspect-ratio:1/1){#gp-preloader video{object-fit:contain}}
+</style>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 {{commonStyles}}
@@ -24,6 +45,35 @@
 {{skinStyles}}
 </head>
 <body class="{{bodyClass}}">
+<div id="gp-preloader" role="dialog" aria-label="Glocal AI intro">
+<video muted playsinline preload="auto" aria-hidden="true" tabindex="-1" disablepictureinpicture poster="/assets/glocal/preloader-poster.jpg"><source src="/assets/glocal/preloader.mp4" type="video/mp4"></video>
+<button type="button" class="gp-pl-skip">Skip intro</button>
+</div>
+<script>
+(function () {
+  var root = document.documentElement, el = document.getElementById('gp-preloader');
+  if (!el) return;
+  if (!root.classList.contains('gp-pl-on')) { el.parentNode.removeChild(el); return; }
+  var v = el.querySelector('video'), done = false, started = false;
+  function finish() {
+    if (done) return; done = true;
+    try { sessionStorage.setItem('gp-intro-seen', '1'); } catch (e) {}
+    el.classList.add('gp-pl-out');
+    root.classList.remove('gp-pl-on');
+    el.style.display = 'flex'; el.style.position = 'fixed'; el.style.inset = '0'; el.style.zIndex = '2147483646';
+    setTimeout(function () { if (v) v.pause(); if (el.parentNode) el.parentNode.removeChild(el); }, 800);
+  }
+  el.querySelector('.gp-pl-skip').addEventListener('click', finish);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') finish(); });
+  v.muted = true;
+  v.addEventListener('playing', function () { started = true; }, { once: true });
+  v.addEventListener('ended', finish);
+  v.addEventListener('error', finish, true);
+  var p = v.play(); if (p && p.catch) p.catch(finish);      // autoplay blocked -> straight to the site
+  setTimeout(function () { if (!started) finish(); }, 4000); // slow network: don't hold the page hostage
+  setTimeout(finish, 12000);                                 // hard cap
+})();
+</script>
 {{announcement}}
 {{header}}
 {{content}}

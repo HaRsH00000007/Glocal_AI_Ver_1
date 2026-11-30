@@ -731,10 +731,17 @@
         dust: Math.random(),
         ang: Math.random() * Math.PI * 2,
         r: Math.random() < 0.08 ? 1.6 + Math.random() * 1.4 : 0.5 + Math.random() * 0.9,
-        c: COLORS[(Math.random() * COLORS.length) | 0],
+        ci: (Math.random() * COLORS.length) | 0,
         px: null, py: null
       });
     }
+    // Drawing is batched: particles are grouped by colour x alpha step x line width, and each
+    // group is one path, so a frame is ~100 draw calls instead of one (plus a style change) per
+    // particle.
+    var AB = 5;                                           // alpha steps
+    var KEYS = COLORS.length * AB;
+    var strandsThin = new Array(KEYS), strandsWide = new Array(KEYS), dust = new Array(KEYS);
+    var ALPHAS = []; for (var ab = 0; ab < AB; ab++) ALPHAS.push(0.45 + (ab / (AB - 1)) * 0.55);
 
     // lemniscate of Bernoulli: right loop for cos t > 0, left loop for cos t < 0
     var at = function (t) {
@@ -746,6 +753,8 @@
       tilt += (tiltT - tilt) * 0.05;
       ctx.clearRect(0, 0, W, H);
       ctx.globalCompositeOperation = 'lighter';
+      for (var k = 0; k < KEYS; k++) { strandsThin[k] = strandsWide[k] = dust[k] = null; }
+      var dr = now * 0.0002;
       for (var i = 0; i < P.length; i++) {
         var p = P[i];
         p.t += p.v;
@@ -759,21 +768,31 @@
         var o = band * (1 - left) + p.off * left;
         var spread = 0.03 + Math.pow(left, 2.2) * 0.15;
         var drift = Math.pow(left, 3) * p.dust * 0.34;
-        var x = q[0] + nx * o * spread + Math.cos(p.ang + now * 0.0002) * drift;
-        var y = q[1] + ny * o * spread + Math.sin(p.ang + now * 0.0002) * drift * 0.8;
+        var x = q[0] + nx * o * spread, y = q[1] + ny * o * spread;
+        if (drift > 0.0005) { x += Math.cos(p.ang + dr) * drift; y += Math.sin(p.ang + dr) * drift * 0.8; }
         x = CX + x * A * (1 + tilt * 0.06);
         y = CY + y * A * 1.25 + (x - CX) * tilt * 0.02;
         // the pointer pushes particles away
         var dx = x - mx, dy = y - my, dd = dx * dx + dy * dy;
         if (dd < 16000) { var f = (16000 - dd) / 16000 * 26 / Math.sqrt(dd + 1); x += dx * f; y += dy * f; }
-        ctx.globalAlpha = 0.45 + (1 - left) * 0.55;
-        ctx.strokeStyle = ctx.fillStyle = p.c;
-        if (p.px !== null && left < 0.55 && Math.abs(x - p.px) < 40) {
-          ctx.lineWidth = p.r * 1.3; ctx.beginPath(); ctx.moveTo(p.px, p.py); ctx.lineTo(x, y); ctx.stroke();   // strands
-        } else {
-          ctx.beginPath(); ctx.arc(x, y, p.r, 0, 6.2832); ctx.fill();                                      // dust
+        var key = p.ci * AB + Math.round((1 - left) * (AB - 1));
+        if (p.px !== null && left < 0.55 && Math.abs(x - p.px) < 40) {                 // strands
+          var set = p.r > 1.5 ? strandsWide : strandsThin;
+          var sp = set[key] || (set[key] = new Path2D());
+          sp.moveTo(p.px, p.py); sp.lineTo(x, y);
+        } else {                                                                     // dust
+          var dp = dust[key] || (dust[key] = new Path2D());
+          dp.moveTo(x + p.r, y); dp.arc(x, y, p.r, 0, 6.2832);
         }
         p.px = x; p.py = y;
+      }
+      for (k = 0; k < KEYS; k++) {
+        if (!strandsThin[k] && !strandsWide[k] && !dust[k]) continue;
+        ctx.globalAlpha = ALPHAS[k % AB];
+        ctx.strokeStyle = ctx.fillStyle = COLORS[(k / AB) | 0];
+        if (strandsThin[k]) { ctx.lineWidth = 1.2; ctx.stroke(strandsThin[k]); }
+        if (strandsWide[k]) { ctx.lineWidth = 2.6; ctx.stroke(strandsWide[k]); }
+        if (dust[k]) ctx.fill(dust[k]);
       }
       // a soft glow where the loops cross
       ctx.globalAlpha = 0.5 + Math.sin(now * 0.002) * 0.15;
@@ -795,8 +814,12 @@
     }
     doc.addEventListener('visibilitychange', function () { if (doc.hidden) stop(); else start(); });
     window.addEventListener('resize', function () { size(); for (var i = 0; i < P.length; i++) P[i].px = null; });
+    var cvRect = null;   // cached: no forced layout on every pointer move
+    var dropRect = function () { cvRect = null; };
+    window.addEventListener('scroll', dropRect, { passive: true, capture: true });
+    window.addEventListener('resize', dropRect);
     hero.addEventListener('pointermove', function (ev) {
-      var r = cv.getBoundingClientRect();
+      var r = cvRect || (cvRect = cv.getBoundingClientRect());
       mx = ev.clientX - r.left; my = ev.clientY - r.top;
       tiltT = (ev.clientX / innerWidth - 0.5) * 2;
     }, { passive: true });
