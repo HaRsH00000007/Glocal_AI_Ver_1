@@ -1,0 +1,546 @@
+/*
+ * Glocal LPO skin, loaded last.
+ *
+ *   palette     deep navy #070c1e · electric violet #8e6954 · aqua #dec4a5 · mist #fff8f2
+ *   motion      cinematic reveals: clip-path wipes for headings, cards and photos
+ *   hover       3D tilt cards with a cursor-following glare
+ *   atmosphere  slow mesh-gradient lpo blobs behind the hero and section bands
+ *   type        gradient-filled display headings with a slow shimmer
+ *
+ * Visual only: no layout, sizes, content or order change. Colours are remapped at build time
+ * (scripts/variants/lpo.mjs); this file styles with the surface-aware variables that step
+ * maintains (--gp-fg, --gp-accent, --gp-line, --gp-glow, ...). Classes prefixed gp- are added
+ * by scripts/lpo.js.
+ */
+
+:root {
+  --gp-void: #04060f;
+  --gp-navy: #070c1e;
+  --gp-navy2: #0b1228;
+  --gp-violet: #8e6954;
+  --gp-violet-hi: #c9a27e;
+  --gp-aqua: #dec4a5;
+  --gp-mist: #fff8f2;
+
+  --gp-accent: #dec4a5;
+  --gp-accent2: #efe0cc;
+  --gp-white: #fff8f2;
+  --gp-fg: #fff8f2;
+  --gp-fg2: #e6ddd5;
+  --gp-muted: #b3a69b;
+  --gp-deep: #c9b9b0;
+  --gp-hot: #c9a27e;
+  --gp-line: rgba(255, 248, 242, .14);
+  --gp-line2: rgba(255, 248, 242, .3);
+  --gp-glow: #8e6954;
+
+  --gp-ease: cubic-bezier(.16, 1, .3, 1);       /* long, cinematic settle */
+  --gp-ease-io: cubic-bezier(.65, 0, .35, 1);
+  --gp-heading-grad: linear-gradient(100deg, #fff8f2 0%, #c9b9b0 20%, #dec4a5 46%, #c9a27e 72%, #fff8f2 100%);
+}
+
+/* ---------- base ---------------------------------------------------------- */
+html { scrollbar-color: var(--gp-violet) var(--gp-void); color-scheme: dark; }
+body { background-color: var(--gp-navy); color: var(--gp-fg); }
+
+::selection { background: rgba(142, 105, 84, .55); color: #fff; }
+
+:focus-visible { outline: 2px solid var(--gp-aqua) !important; outline-offset: 3px; }
+
+::-webkit-scrollbar { width: 12px; height: 12px; }
+::-webkit-scrollbar-track { background: var(--gp-void); }
+::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, var(--gp-violet), var(--gp-aqua));
+  border: 3px solid var(--gp-void); border-radius: 12px;
+}
+
+hr { border-color: var(--gp-line) !important; }
+
+/* ---------- typography: gradient display headings -------------------------- */
+/* .gp-grad is set only on large headings whose own text is light, so accent words keep their colour */
+/* --gp-gw / --gp-gx / --gp-gt (set by lpo.js) lay one gradient across the whole heading;
+   the registered --gp-shift slides it so every word shimmers together */
+@property --gp-shift { syntax: '<length>'; inherits: false; initial-value: 0px; }
+.gp-grad {
+  background-image: var(--gp-heading-grad) !important;
+  background-size: var(--gp-gw, 260%) 100% !important;
+  background-position: calc(var(--gp-gx, 0px) - var(--gp-shift)) 50% !important;
+  background-repeat: no-repeat !important;
+  -webkit-background-clip: text !important;
+  background-clip: text !important;
+  color: transparent !important;          /* accent words set their own colour and stay solid */
+  text-shadow: none !important;
+}
+.gp-grad.gp-live { animation: gp-shimmer 14s var(--gp-ease-io) infinite alternate; }
+@keyframes gp-shimmer { from { --gp-shift: 0px; } to { --gp-shift: var(--gp-gt, 0px); } }
+
+blockquote { border-left-color: var(--gp-violet) !important; }
+
+/* body-copy links: aqua underline that brightens */
+.gp-prose-link {
+  text-decoration-color: color-mix(in srgb, var(--gp-accent) 55%, transparent) !important;
+  text-decoration-thickness: 1px !important;
+  text-underline-offset: 3px;
+  transition: color .25s var(--gp-ease), text-decoration-color .25s var(--gp-ease), text-shadow .25s;
+}
+.gp-prose-link:hover {
+  color: var(--gp-accent) !important;
+  text-decoration-color: var(--gp-accent) !important;
+  text-shadow: 0 0 14px rgba(222, 196, 165, .45);
+}
+
+/* ---------- buttons: glow lighting ---------------------------------------- */
+.gp-btn,
+#hwnav .hw-btn,
+.elementor-button,
+.hs-button,
+input[type="submit"],
+button[type="submit"] {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), 0 10px 28px -12px var(--gp-glow) !important;
+  transition: box-shadow .35s var(--gp-ease), filter .35s var(--gp-ease), translate .35s var(--gp-ease), background-color .25s, color .25s !important;
+}
+.gp-btn:hover,
+#hwnav .hw-btn:hover,
+.elementor-button:hover,
+.hs-button:hover,
+input[type="submit"]:hover,
+button[type="submit"]:hover {
+  translate: 0 -2px;
+  filter: brightness(1.1) saturate(1.1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 0 0 0 1px color-mix(in srgb, var(--gp-glow) 60%, transparent),
+    0 16px 38px -10px var(--gp-glow), 0 0 40px -6px color-mix(in srgb, var(--gp-glow) 55%, transparent) !important;
+}
+.gp-btn:active,
+.elementor-button:active,
+.hs-button:active,
+input[type="submit"]:active,
+button[type="submit"]:active { translate: 0 0; filter: brightness(.96); transition-duration: .08s !important; }
+/* arrow / icon inside a button glides on hover */
+.gp-btn svg, .gp-btn i, .elementor-button svg, .elementor-button i { transition: translate .35s var(--gp-ease); }
+.gp-btn:hover svg, .gp-btn:hover i, .elementor-button:hover svg, .elementor-button:hover i { translate: 3px 0; }
+
+/* pills / tags */
+.gp-pill { transition: box-shadow .3s var(--gp-ease), border-color .3s, color .3s, background-color .3s; }
+a.gp-pill:hover, button.gp-pill:hover {
+  box-shadow: 0 0 0 1px rgba(222, 196, 165, .55), 0 0 18px -4px rgba(222, 196, 165, .6) !important;
+}
+
+/* ---------- form fields ----------------------------------------------------- */
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="submit"]):not([type="button"]):not([type="hidden"]):not([type="file"]):not([type="image"]),
+textarea,
+select { transition: box-shadow .3s var(--gp-ease), border-color .3s; caret-color: var(--gp-aqua); }
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="submit"]):not([type="button"]):not([type="hidden"]):not([type="file"]):not([type="image"]):focus,
+textarea:focus,
+select:focus {
+  outline: 0 !important;
+  border-color: var(--gp-aqua) !important;
+  box-shadow: 0 0 0 3px rgba(222, 196, 165, .18), 0 0 24px -6px rgba(222, 196, 165, .5) !important;
+}
+input::placeholder, textarea::placeholder { color: rgba(255, 248, 242, .45); }
+
+/* ---------- cards: depth + 3D tilt ------------------------------------------ */
+.gp-card {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05), 0 18px 40px -28px rgba(0, 0, 0, .9);
+  transition: box-shadow .5s var(--gp-ease), border-color .4s, transform .7s var(--gp-ease);
+}
+.gp-card.gp-hot:hover {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 0 0 1px rgba(142, 105, 84, .45),
+    0 30px 60px -24px rgba(142, 105, 84, .55), 0 0 60px -20px rgba(222, 196, 165, .35) !important;
+}
+/* while tilting, the card follows the pointer quickly and a glare tracks it */
+.gp-card.gp-tilting { transition: box-shadow .5s var(--gp-ease), border-color .4s, transform .12s linear; will-change: transform; }
+.gp-card.gp-glare.gp-tilting {
+  background-image: radial-gradient(560px circle at var(--gp-mx, 50%) var(--gp-my, 50%), rgba(201, 162, 126, .2), rgba(222, 196, 165, .06) 35%, transparent 60%) !important;
+}
+
+/* photos: soft lift on hover */
+.gp-img { transition: filter .6s var(--gp-ease); }
+a:hover .gp-img, .gp-img:hover { filter: saturate(1.12) brightness(1.05); }
+
+/* post-loop cards: titles follow the card surface */
+.e-loop-item .elementor-heading-title { color: var(--gp-fg); }
+
+/* sections drawn over light photography keep navy ink (set by lpo.js after sampling the image) */
+.gp-lightzone {
+  --gp-fg: #070c1e !important; --gp-fg2: #121a33 !important; --gp-white: #070c1e !important; --gp-muted: #3a3f55 !important;
+  --gp-accent: #7a5a46 !important; --gp-accent2: #6b4e3c !important; --gp-deep: #3a2e2a !important; --gp-hot: #7a5a46 !important;
+  --gp-line: rgba(7, 12, 30, .18) !important; --gp-line2: rgba(7, 12, 30, .35) !important; --gp-glow: #8e6954 !important;
+}
+
+/* dark logos / line-art on transparent backgrounds are lifted onto the night sky */
+.gp-inv { filter: invert(1) hue-rotate(180deg) brightness(1.05) !important; }
+.gp-inv-force { filter: brightness(0) invert(.94) !important; }
+
+/* ---------- site chrome ------------------------------------------------------- */
+#hwnav .hw-bar { box-shadow: 0 1px 0 rgba(142, 105, 84, .28), 0 12px 40px -24px rgba(142, 105, 84, .6) !important; }
+#hwnav .hw-trigger, #hwnav .hw-list > li > a { transition: color .25s, text-shadow .25s; }
+#hwnav .hw-trigger:hover, #hwnav .hw-list > li > a:hover,
+#hwnav .hw-trigger[aria-expanded="true"] {
+  color: var(--gp-mist) !important;
+  text-shadow: 0 0 16px rgba(222, 196, 165, .55);
+}
+#hwnav .hw-panel {
+  box-shadow: 0 0 0 1px rgba(142, 105, 84, .3), 0 40px 80px -30px rgba(0, 0, 0, .9), 0 0 90px -40px rgba(142, 105, 84, .7) !important;
+}
+#hwnav .hw-link, #hwnav .hw-mlink { transition: translate .35s var(--gp-ease), color .2s; }
+#hwnav .hw-link:hover, #hwnav .hw-mlink:hover { translate: 4px 0; }
+
+.hw-ann { box-shadow: inset 0 -1px 0 rgba(142, 105, 84, .35); }
+.hwf-col-list a { transition: translate .35s var(--gp-ease), color .2s, text-shadow .2s; }
+.hwf-col-list a:hover { translate: 4px 0; color: var(--gp-aqua) !important; text-shadow: 0 0 14px rgba(222, 196, 165, .5); }
+.hwf-soc { transition: box-shadow .35s var(--gp-ease), color .2s; }
+.hwf-soc:hover { box-shadow: 0 0 0 1px rgba(222, 196, 165, .6), 0 0 22px -4px rgba(222, 196, 165, .7); color: var(--gp-aqua) !important; }
+
+/* trust strip: logos always render light on the dark skin */
+html body .hwts.hwts.hwts[data-theme="light"] {
+  --hwts-logo-filter: brightness(0) invert(1) !important;
+  --hwts-line: rgba(255, 248, 242, .12) !important;
+}
+
+
+/* ---------- cinematic reveals ---------------------------------------------------- */
+/* elements wait hidden, then a mask wipes them open */
+.gp-wait { opacity: 0 !important; }
+.gp-in { animation-duration: 1.05s; animation-timing-function: var(--gp-ease); animation-fill-mode: both; animation-delay: var(--gp-d, 0ms); }
+.gp-in.gp-fx-wipe { animation-name: gp-wipe; }                            /* headings: left-to-right curtain */
+.gp-in.gp-fx-lift { animation-name: gp-lift; animation-duration: .95s; }  /* cards: rise out of a bottom slit */
+.gp-in.gp-fx-iris { animation-name: gp-iris; animation-duration: 1.2s; }  /* photos: open from centre, settle from zoom */
+
+@keyframes gp-wipe {
+  from { opacity: 0; clip-path: inset(-10% 100% -10% 0); translate: -18px 0; }
+  35%  { opacity: 1; }
+  to   { opacity: 1; clip-path: inset(-10% -2% -10% 0); translate: 0 0; }
+}
+@keyframes gp-lift {
+  from { opacity: 0; clip-path: inset(100% 0 0 0 round 14px); translate: 0 46px; }
+  to   { opacity: 1; clip-path: inset(-20% -20% -20% -20%); translate: 0 0; }
+}
+@keyframes gp-iris {
+  from { opacity: 0; clip-path: inset(18% 18% 18% 18% round 18px); scale: 1.08; filter: brightness(1.6) saturate(.4); }
+  to   { opacity: 1; clip-path: inset(0 0 0 0 round 0); scale: 1; filter: none; }
+}
+
+/* hero headline: the curtain passes once on load */
+.gp-hero-sweep { animation: gp-sweep 1.6s var(--gp-ease) both; }
+@keyframes gp-sweep {
+  from { clip-path: inset(-10% 100% -10% 0); opacity: 0; }
+  to   { clip-path: inset(-10% -2% -10% 0); opacity: 1; }
+}
+
+/* ---------- lpo mesh (injected, aria-hidden, non-interactive) ------------------ */
+.gp-sky {
+  position: absolute; top: 0; left: 0; width: 100%; height: 0;
+  pointer-events: none; z-index: 4; overflow: visible;
+  mix-blend-mode: screen;
+}
+.gp-sky.gp-sky-fixed { position: fixed; height: 100vh; overflow: hidden; }
+.gp-sky-band { position: absolute; left: 0; width: 100%; overflow: hidden; pointer-events: none; }
+.gp-blob {
+  position: absolute; display: block; pointer-events: none;
+  width: var(--w, 60vw); height: var(--w, 60vw); border-radius: 50%;
+  background: radial-gradient(closest-side, var(--c, rgba(142, 105, 84, .32)), transparent 72%);
+  opacity: var(--o, .9);
+  will-change: transform;
+  animation: gp-drift var(--t, 22s) ease-in-out infinite alternate;
+  animation-delay: var(--dl, 0s);
+}
+.gp-off .gp-blob { animation-play-state: paused; }
+@keyframes gp-drift {
+  0%   { transform: translate3d(0, 0, 0) scale(1); }
+  50%  { transform: translate3d(var(--dx, 8vw), var(--dy, -4vw), 0) scale(1.18); }
+  100% { transform: translate3d(calc(var(--dx, 8vw) * -.6), calc(var(--dy, -4vw) * -1), 0) scale(.92); }
+}
+
+/* scroll progress: a thin lpo line */
+.gp-progress {
+  position: fixed; left: 0; top: 0; height: 3px; width: 100%; z-index: 2147483000;
+  background: linear-gradient(90deg, var(--gp-violet), var(--gp-aqua), var(--gp-violet-hi));
+  transform-origin: 0 50%; transform: scaleX(var(--gp-progress, 0));
+  box-shadow: 0 0 12px rgba(222, 196, 165, .8), 0 0 2px rgba(255, 255, 255, .6); pointer-events: none;
+}
+
+/* ---------- small screens ------------------------------------------------------- */
+@media (max-width: 767px) {
+  .gp-blob { --w: 120vw !important; }
+  @keyframes gp-lift { from { opacity: 0; clip-path: inset(100% 0 0 0 round 12px); translate: 0 28px; } to { opacity: 1; clip-path: inset(-20% -20% -20% -20%); translate: 0 0; } }
+}
+
+/* ---------- motion preferences / print ------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  .gp-in, .gp-blob, .gp-grad.gp-live, .gp-hero-sweep { animation: none !important; }
+  .gp-wait { opacity: 1 !important; }
+  .gp-card, .gp-btn, .gp-img, .gp-pill { transition: none !important; }
+}
+@media print {
+  .gp-sky, .gp-progress { display: none !important; }
+  .gp-wait { opacity: 1 !important; }
+  .gp-grad { color: #070c1e !important; -webkit-text-fill-color: #070c1e; background: none !important; }
+}
+
+
+/* =====================================================================================
+ * Glocal LPO effects (navy and champagne, from glocallpo.com). These override the shared dark
+ * base above; everything is paint only (opacity, translate, scale, filters, shadows,
+ * backgrounds, fixed decorative layers), so no box changes size or place.
+ *   type        a soft champagne glow on display headings
+ *   motion      slow, elegant reveals: headings and cards fade up out of a blur; photos develop from sepia
+ *   hover       cards light up with a champagne edge and a sheen; buttons glow
+ *   cursor      a soft spotlight and a trailing champagne ring; sparkle stars on every click
+ *   atmosphere  slowly drifting champagne bokeh and a silk light sweep
+ * ===================================================================================== */
+:root { --gp-champagne: #dec4a5; --gp-taupe: #a4836f; --gp-cream: #fff8f2; }
+::selection { background: #dec4a5; color: #070c1e; }
+.gp-sky { display: none !important; }
+
+/* type: champagne glow */
+h1, h2 { text-shadow: 0 0 28px rgba(222, 196, 165, .18), 0 1px 0 rgba(222, 196, 165, .08); }
+
+/* motion: elegant reveals */
+@keyframes gp-wipe {
+  0%   { opacity: 0; translate: 0 18px; filter: blur(10px); }
+  100% { opacity: 1; translate: 0 0; filter: none; }
+}
+@keyframes gp-sweep {
+  0%   { opacity: 0; translate: 0 24px; filter: blur(14px); }
+  100% { opacity: 1; translate: 0 0; filter: none; }
+}
+@keyframes gp-lift {
+  0%   { opacity: 0; translate: 0 26px; scale: .975; }
+  100% { opacity: 1; translate: 0 0; scale: 1; }
+}
+@keyframes gp-iris {
+  0%   { opacity: 0; filter: sepia(1) saturate(.6) brightness(.7) contrast(.9); scale: 1.03; }
+  60%  { opacity: 1; filter: sepia(.4) saturate(.8) brightness(.9); }
+  100% { opacity: 1; filter: none; scale: 1; }
+}
+.gp-in.gp-fx-wipe, .gp-in.gp-fx-lift { animation-duration: 1.4s; animation-timing-function: cubic-bezier(.16, 1, .3, 1); }
+.gp-in.gp-fx-iris { animation-duration: 1.8s; animation-timing-function: cubic-bezier(.16, 1, .3, 1); }
+
+/* hover: champagne edge and sheen on cards */
+.gp-card { transition: box-shadow .45s, border-color .45s, filter .45s; }
+.gp-card.gp-hot:hover {
+  box-shadow: 0 0 0 1px rgba(222, 196, 165, .55), 0 18px 50px -20px rgba(222, 196, 165, .35), inset 0 1px 0 rgba(255, 248, 242, .12) !important;
+}
+.gp-card.gp-sheen:hover {
+  background-image: linear-gradient(115deg, transparent 35%, rgba(222, 196, 165, .10) 50%, transparent 65%) !important;
+  background-size: 260% 100% !important; background-repeat: no-repeat !important;
+  animation: gp-sheen 1.6s cubic-bezier(.16, 1, .3, 1) forwards;
+}
+@keyframes gp-sheen { from { background-position: 120% 0; } to { background-position: -40% 0; } }
+
+/* hover: buttons glow champagne */
+.gp-btn:hover, #hwnav .hw-btn:hover, .elementor-button:hover, .hs-button:hover, input[type="submit"]:hover, button[type="submit"]:hover {
+  box-shadow: 0 0 0 1px rgba(222, 196, 165, .75), 0 10px 34px -8px rgba(222, 196, 165, .55) !important;
+  filter: brightness(1.06);
+}
+
+/* cursor layer (injected by lpo.js, aria-hidden, non-interactive) */
+.gp-lux { position: fixed; inset: 0; pointer-events: none; z-index: 2147482000; overflow: hidden; }
+.gp-spot {
+  position: absolute; left: 0; top: 0; width: 520px; height: 520px; margin: -260px 0 0 -260px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(222, 196, 165, .09), rgba(222, 196, 165, .03) 40%, transparent 70%);
+  opacity: 0; transition: opacity .6s;
+}
+.gp-ring {
+  position: absolute; left: 0; top: 0; width: 36px; height: 36px; margin: -18px 0 0 -18px; border-radius: 50%;
+  border: 1px solid rgba(222, 196, 165, .85);
+  opacity: 0; transition: opacity .3s, scale .35s cubic-bezier(.16, 1, .3, 1), background-color .35s;
+}
+.gp-on { opacity: 1; }
+.gp-ring.gp-over { scale: 1.7; background-color: rgba(222, 196, 165, .12); }
+.gp-star {
+  position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px;
+  background: #dec4a5;
+  clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
+  filter: drop-shadow(0 0 4px rgba(222, 196, 165, .9));
+  animation: gp-star .9s cubic-bezier(.16, 1, .3, 1) forwards;
+}
+@keyframes gp-star {
+  from { opacity: 1; translate: 0 0; scale: .2; rotate: 0deg; }
+  45%  { opacity: 1; scale: 1; }
+  to   { opacity: 0; translate: var(--dx, 0) var(--dy, 0); scale: .4; rotate: 90deg; }
+}
+
+/* atmosphere: drifting, twinkling champagne dust (html::before) and a silk light sweep (html::after).
+   Fixed pseudo-elements: not in the DOM, no layout. */
+html::before {
+  content: ""; position: fixed; inset: -6%; pointer-events: none; z-index: 2147481000;
+  background-image:
+    radial-gradient(1.2px 1.2px at 33.4% 17.9%, rgba(236, 214, 182, .75), transparent),
+    radial-gradient(1.2px 1.2px at 80.2% 12.7%, rgba(255, 248, 242, .6), transparent),
+    radial-gradient(2.2px 2.2px at 23.2% 11.9%, rgba(236, 214, 182, .75), transparent),
+    radial-gradient(1.2px 1.2px at 25.6% 54.7%, rgba(255, 248, 242, .6), transparent),
+    radial-gradient(1.2px 1.2px at 14.6% 24.5%, rgba(255, 248, 242, .6), transparent),
+    radial-gradient(1.5px 1.5px at 58.0% 8.6%, rgba(236, 214, 182, .75), transparent),
+    radial-gradient(2.2px 2.2px at 55.3% 16.3%, rgba(236, 214, 182, .75), transparent),
+    radial-gradient(1.5px 1.5px at 53.8% 56.5%, rgba(236, 214, 182, .75), transparent),
+    radial-gradient(1.8px 1.8px at 57.7% 62.8%, rgba(236, 214, 182, .75), transparent),
+    radial-gradient(1.2px 1.2px at 54.5% 9.8%, rgba(255, 248, 242, .6), transparent),
+    radial-gradient(2.2px 2.2px at 22.4% 66.6%, rgba(222, 196, 165, .65), transparent),
+    radial-gradient(1.8px 1.8px at 46.8% 89.0%, rgba(222, 196, 165, .65), transparent),
+    radial-gradient(1.5px 1.5px at 26.4% 20.5%, rgba(236, 214, 182, .75), transparent),
+    radial-gradient(1.8px 1.8px at 57.0% 52.3%, rgba(255, 248, 242, .6), transparent),
+    radial-gradient(1.2px 1.2px at 45.2% 60.0%, rgba(236, 214, 182, .75), transparent),
+    radial-gradient(1.8px 1.8px at 51.1% 19.2%, rgba(236, 214, 182, .75), transparent),
+    radial-gradient(1.2px 1.2px at 90.7% 42.8%, rgba(255, 248, 242, .6), transparent),
+    radial-gradient(1.8px 1.8px at 56.9% 84.5%, rgba(222, 196, 165, .65), transparent);
+  animation: gp-bokeh 30s ease-in-out infinite alternate, gp-twinkle 4s ease-in-out infinite alternate;
+}
+@keyframes gp-bokeh { from { translate: 0 0; } to { translate: 2vw -3vh; } }
+@keyframes gp-twinkle { from { opacity: .35; } to { opacity: .9; } }
+html::after {
+  content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 2147481001;
+  background: linear-gradient(105deg, transparent 40%, rgba(222, 196, 165, .05) 48%, rgba(255, 248, 242, .07) 50%, rgba(222, 196, 165, .05) 52%, transparent 60%);
+  background-size: 300% 100%; background-repeat: no-repeat;
+  animation: gp-silk 11s ease-in-out infinite;
+}
+@keyframes gp-silk { 0% { background-position: 130% 0; } 55%, 100% { background-position: -30% 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  html::before, html::after, .gp-card.gp-sheen:hover { animation: none !important; }
+  .gp-lux { display: none; }
+}
+@media print { html::before, html::after, .gp-lux { display: none !important; } }
+
+/* hero video: tone its cyan light to the deep royal blue of glocallpo.com (paint only) */
+.hwh-hero-mesh video { filter: hue-rotate(18deg) saturate(.8) brightness(.55); }
+
+/* hero: flowing particle infinity loop (canvas injected by lpo.js into the hero background layer) */
+.gp-infinity {
+  position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1;
+  mix-blend-mode: screen;
+  -webkit-mask-image: linear-gradient(180deg, #000 70%, transparent 98%); mask-image: linear-gradient(180deg, #000 70%, transparent 98%); opacity: 0; animation: gp-inf-in 2.4s cubic-bezier(.16, 1, .3, 1) .3s forwards;
+}
+@keyframes gp-inf-in { from { opacity: 0; scale: .92; filter: blur(8px); } to { opacity: 1; scale: 1; filter: none; } }
+@media (max-width: 767px) { .gp-infinity { animation-name: gp-inf-in-sm; } @keyframes gp-inf-in-sm { to { opacity: .7; } } }
+@media (prefers-reduced-motion: reduce) { .gp-infinity { animation: none; opacity: .8; } }
+@media print { .gp-infinity { display: none !important; } }
+
+/* ---------- night / day mode ------------------------------------------------ */
+/* The toggle button is injected by lpo.js. Day mode flips the whole dark skin with one root
+   filter (hue-rotate keeps every hue where it was, so navy becomes pale and champagne becomes
+   bronze); photos, videos and embeds are flipped back so they keep their real colours. */
+.gp-theme-toggle {
+  position: fixed; left: 18px; bottom: 18px; z-index: 2147483001;
+  width: 46px; height: 46px; padding: 0; margin: 0; border-radius: 50%;
+  display: grid; place-items: center; cursor: pointer;
+  background: var(--gp-navy2); color: var(--gp-aqua);
+  border: 1px solid rgba(222, 196, 165, .45);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, .45), 0 0 0 0 rgba(222, 196, 165, .0);
+  transition: transform .35s var(--gp-ease), box-shadow .35s var(--gp-ease), background-color .25s;
+  -webkit-tap-highlight-color: transparent;
+}
+/* the site's own button:hover / button:focus fills must not repaint it */
+.gp-theme-toggle, .gp-theme-toggle:hover, .gp-theme-toggle:focus, .gp-theme-toggle:active {
+  background-color: var(--gp-navy2) !important; color: var(--gp-aqua) !important;
+  border-color: rgba(222, 196, 165, .45) !important;
+}
+.gp-theme-toggle:hover { transform: scale(1.08) rotate(18deg); box-shadow: 0 8px 26px rgba(0, 0, 0, .5), 0 0 0 5px rgba(222, 196, 165, .16); }
+.gp-theme-toggle:active { transform: scale(.94); }
+.gp-theme-toggle svg { display: block; pointer-events: none; }
+
+html.gp-day { filter: invert(1) hue-rotate(180deg); background-color: var(--gp-navy); color-scheme: light; }
+html.gp-day :is(img, video, iframe, .gp-keep):not(.gp-inv):not(.gp-inv-force) { filter: invert(1) hue-rotate(180deg); }
+/* inside a flipped-back photo block, and in the abstract hero artwork, nothing is flipped twice */
+html.gp-day .gp-keep :is(img, video, iframe, .gp-keep):not(.gp-inv):not(.gp-inv-force),
+html.gp-day .hwh-hero-mesh :is(img, video):not(.gp-inv):not(.gp-inv-force) { filter: none; }
+html.gp-day .hwh-hero-mesh video:not(.gp-inv):not(.gp-inv-force) { filter: hue-rotate(18deg) saturate(.8) brightness(.55); }
+@media (prefers-reduced-motion: reduce) { .gp-theme-toggle { transition: none; } }
+@media print { .gp-theme-toggle { display: none !important; } html.gp-day { filter: none; } }
+
+/* the same toggle inside the header (beside "Careers" / the mobile menu button) */
+.gp-theme-toggle.gp-theme-nav {
+  position: static; flex: 0 0 auto; width: 42px; height: 42px; margin: 0 10px 0 0;
+  box-shadow: none; align-self: center;
+}
+.gp-theme-toggle.gp-theme-nav:hover { box-shadow: 0 0 0 4px rgba(222, 196, 165, .16); }
+.gp-theme-toggle.gp-theme-nav { border-radius: 50% !important; border: 1px solid rgba(222, 196, 165, .45) !important; padding: 0 !important; }
+.gp-theme-toggle.gp-theme-mob { margin: 0 12px 0 auto; }
+
+/* =====================================================================================
+ * Site-wide hover and motion (paint only: transforms, filters, shadows, backgrounds)
+ *   cards      3D tilt toward the cursor with a champagne glare that follows it
+ *   buttons    magnetic pull toward the cursor (lpo.js) plus the glow above
+ *   nav        a champagne underline grows from the centre; menu links glide
+ *   links      footer and menu links slide right with an underline sweep
+ *   logos      client and partner logos light up, lift and glow
+ *   photos     zoom gently inside their frame; icons pop on card hover
+ * ===================================================================================== */
+.gp-mag { transition: translate .18s cubic-bezier(.16, 1, .3, 1), box-shadow .35s, filter .35s !important; }
+
+/* nav: underline grows from the centre */
+#hwnav .hw-trigger, #hwnav .hw-item > a, .hw-nav .hw-link {
+  background-image: linear-gradient(90deg, transparent, #dec4a5, transparent) !important;
+  background-repeat: no-repeat !important; background-position: 50% 100% !important; background-size: 0% 1.5px !important;
+  transition: background-size .45s cubic-bezier(.16, 1, .3, 1), color .3s, text-shadow .3s !important;
+}
+#hwnav .hw-trigger:hover, #hwnav .hw-item > a:hover, .hw-nav .hw-link:hover, #hwnav .hw-trigger[aria-expanded="true"] {
+  background-size: 100% 1.5px !important; color: #fff8f2 !important; text-shadow: 0 0 16px rgba(222, 196, 165, .55);
+}
+
+/* menu panels and footer: links glide right with an underline sweep */
+#hwnav [class*="panel"] a, footer a, .hw-footer a, [class*="footer"] li a {
+  background-image: linear-gradient(#dec4a5, #dec4a5);
+  background-repeat: no-repeat; background-position: 0 100%; background-size: 0% 1px;
+  transition: background-size .4s cubic-bezier(.16, 1, .3, 1), color .25s, translate .3s cubic-bezier(.16, 1, .3, 1);
+}
+#hwnav [class*="panel"] a:hover, footer a:hover, .hw-footer a:hover, [class*="footer"] li a:hover {
+  background-size: 100% 1px; color: #dec4a5 !important; translate: 4px 0;
+}
+
+/* client and partner logos: light up, lift and glow */
+.hwh-tlogo img, .hwh-pl img, [class*="logo"] img:not(.hw-logo img) {
+  transition: filter .45s cubic-bezier(.16, 1, .3, 1), translate .45s cubic-bezier(.16, 1, .3, 1), scale .45s cubic-bezier(.16, 1, .3, 1), opacity .3s;
+}
+.hwh-tlogo:hover img, .hwh-pl:hover img, .hwh-pl img:hover {
+  filter: brightness(1.7) drop-shadow(0 0 12px rgba(222, 196, 165, .55)) drop-shadow(0 0 2px rgba(255, 248, 242, .6));
+  translate: 0 -4px; scale: 1.06;
+}
+.hw-logo img { transition: filter .4s; }
+.hw-logo:hover img { filter: drop-shadow(0 0 10px rgba(222, 196, 165, .6)); }
+
+/* photos zoom inside their frame */
+img.gp-zoom { transition: scale .9s cubic-bezier(.16, 1, .3, 1), filter .6s !important; }
+a:hover img.gp-zoom, .gp-card:hover img.gp-zoom, img.gp-zoom:hover { scale: 1.06; }
+
+/* icons pop on card hover */
+.gp-card i.ti, .gp-card .hwh-sec-ic, .hwh-sec-ic i { transition: scale .5s cubic-bezier(.34, 1.56, .64, 1), rotate .5s cubic-bezier(.34, 1.56, .64, 1), filter .4s; display: inline-block; }
+.gp-card:hover i.ti { scale: 1.2; rotate: -8deg; filter: drop-shadow(0 0 8px rgba(222, 196, 165, .7)); }
+.hwh-sec-titlewrap:hover .hwh-sec-ic i { scale: 1.2; rotate: 12deg; filter: drop-shadow(0 0 8px rgba(222, 196, 165, .7)); }
+
+/* card glare wins over the sheen while a card is tilting */
+.gp-card.gp-sheen.gp-tilting:hover {
+  animation: none;
+  background-image: radial-gradient(560px circle at var(--gp-mx, 50%) var(--gp-my, 50%), rgba(201, 162, 126, .22), rgba(222, 196, 165, .06) 35%, transparent 60%) !important;
+  background-size: auto !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gp-mag, img.gp-zoom, .hwh-tlogo img, .hwh-pl img { transition: none !important; }
+  a:hover img.gp-zoom, .gp-card:hover img.gp-zoom, .gp-card:hover i.ti { scale: 1; rotate: 0deg; }
+}
+.gp-theme-toggle.gp-theme-mob { margin: 0 0 0 auto; }
+.gp-theme-mob:not([style*="none"]) + .hw-burger { margin-left: 0 !important; }
+
+/* "Why" section: the infinity video (lpo.js). The original image keeps the box and is hidden
+   once the video is ready. An SVG filter (#gp-why-key, added by lpo.js) turns the video's black
+   backdrop into real transparency, so only the light strands are painted over the page: there
+   is no rectangle to see in either theme. The frame is 16:9 and the box is 4:3, so on desktop
+   the video is wider than the box, which makes the infinity itself fill the box. */
+#hwh-sec-why .hwh-pos-media.gp-has-vid { position: relative; }
+#hwh-sec-why .hwh-pos-media.gp-has-vid img { opacity: 0 !important; }
+.gp-why-fx { position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none; }
+.gp-why-vid {
+  position: absolute; left: 0; top: 50%; width: 100%; height: auto; aspect-ratio: 16 / 9; translate: 0 -50%;
+  object-fit: contain; pointer-events: none; opacity: 0; transition: opacity 1.2s cubic-bezier(.16, 1, .3, 1);
+  filter: url(#gp-why-key) saturate(1.15);
+  -webkit-mask-image: radial-gradient(closest-side, #000 70%, transparent 100%);
+  mask-image: radial-gradient(closest-side, #000 70%, transparent 100%);
+}
+@media (min-width: 1025px) { #hwh-sec-why .hwh-pos-media .gp-why-vid { left: -13%; width: 126% !important; max-width: none !important; } }
+#hwh-sec-why { overflow-x: clip; }   /* the wider video never adds a horizontal scrollbar */
+.gp-has-vid .gp-why-vid { opacity: 1; }
+/* day mode: the video follows the page's inversion (it is not flipped back like photos), so the
+   strands read as deep blue ink on the light page */
+html.gp-day .gp-why-vid { filter: url(#gp-why-key) saturate(1.3) !important; }
+@media print { .gp-why-vid { display: none; } #hwh-sec-why .hwh-pos-media img { opacity: 1 !important; } }
